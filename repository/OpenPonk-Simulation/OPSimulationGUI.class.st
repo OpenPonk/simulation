@@ -139,6 +139,7 @@ OPSimulationGUI >> close [
 OPSimulationGUI >> closed [
 
 	| activeSession |
+	OPDiagramTheme announcer unsubscribe: self.
 	self class registry unregister: self.
 	animator ifNotNil: [ :activeAnimator | activeAnimator cancel ].
 	highlighter ifNotNil: [ :activeHighlighter | activeHighlighter clearAll ].
@@ -312,7 +313,11 @@ OPSimulationGUI >> initializePresenters [
 OPSimulationGUI >> initializeWindow: aWindow [
 
 	super initializeWindow: aWindow.
-	aWindow initialExtent: self preferredExtent.
+	OPDiagramTheme announcer unsubscribe: self.
+	OPDiagramTheme announcer when: OPThemeChanged send: #refreshTheme to: self.
+	aWindow
+		initialExtent: self preferredExtent;
+		whenClosedDo: [ OPDiagramTheme announcer unsubscribe: self ].
 	diagramController ifNil: [ ^ self ].
 	aWindow title: 'Simulation of ' , (self diagramModel name ifNil: [ '' ])
 ]
@@ -365,7 +370,9 @@ OPSimulationGUI >> newButtonLabeled: aLabel iconName: anIconName help: aHelp act
 		          help: aHelp;
 		          action: aBlock;
 		          yourself.
-	anIconName ifNotNil: [ button iconName: anIconName ].
+	anIconName ifNotNil: [
+			button iconName: anIconName.
+			controlsPresenter registerButton: button iconName: anIconName ].
 	^ button
 ]
 
@@ -402,13 +409,13 @@ OPSimulationGUI >> newPlayPauseButtonLabeled: aPlayLabel pauseLabel: aPauseLabel
 	| button |
 	button := self
 		          newButtonLabeled: aPlayLabel
-		          iconName: #smallPrintItIcon
+		          iconName: #smallPrintIt
 		          help: aPlayHelp
 		          action: [ self session ifNotNil: [ :activeSession | activeSession togglePlayPause ] ].
 	controlsPresenter registerPlayPauseButton: button configuration: (Dictionary newFrom: {
 				 (#playLabel -> aPlayLabel).
 				 (#pauseLabel -> aPauseLabel).
-				 (#playIcon -> #smallPrintItIcon).
+				 (#playIcon -> #smallPrintIt).
 				 (#pauseIcon -> #testYellow).
 				 (#playHelp -> aPlayHelp).
 				 (#pauseHelp -> aPauseHelp) }).
@@ -456,7 +463,7 @@ OPSimulationGUI >> newStepButtonLabeled: aLabel help: aHelp action: aBlock [
 	| button |
 	button := self
 		          newButtonLabeled: aLabel
-		          iconName: #forwardIcon
+		          iconName: #forward
 		          help: aHelp
 		          action: aBlock.
 	controlsPresenter registerStepButton: button.
@@ -510,6 +517,13 @@ OPSimulationGUI >> refreshLayout [
 					 SpBoxLayout newTopToBottom
 						 add: controlsPresenter;
 						 yourself ])
+]
+
+{ #category : 'updating' }
+OPSimulationGUI >> refreshTheme [
+
+	controlsPresenter refreshIcons.
+	(diagramController isNotNil and: [ diagramSimulator isNotNil ]) ifTrue: [ self updateSimulationVisuals ]
 ]
 
 { #category : 'actions' }

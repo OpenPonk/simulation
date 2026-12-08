@@ -130,7 +130,7 @@ OPSimulationControlsGUITest >> testPlayPauseToggleAndStepButtonDisableWhileRunni
 		registerPlayPauseButton: playPauseButton configuration: (Dictionary newFrom: {
 						 (#playLabel -> 'Play').
 						 (#pauseLabel -> 'Pause').
-						 (#playIcon -> #smallPrintItIcon).
+						 (#playIcon -> #smallPrintIt).
 						 (#pauseIcon -> #testYellow).
 						 (#playHelp -> 'Play simulation').
 						 (#pauseHelp -> 'Pause simulation') });
@@ -151,4 +151,70 @@ OPSimulationControlsGUITest >> testPlayPauseToggleAndStepButtonDisableWhileRunni
 	self assert: playPauseButton label equals: 'Play'.
 	self assert: playPauseButton help equals: 'Play simulation'.
 	self assert: stepButton isEnabled description: 'Step button must re-enable after stopping'
+]
+
+{ #category : 'tests' }
+OPSimulationControlsGUITest >> testRefreshIconsUpdatesTrackedButtonsAndPlayPauseWithoutClobberingCustomIcons [
+
+	| app iconsByName playPauseButton stepButton customButton playForm1 playForm2 pauseForm1 pauseForm2 stepForm1 stepForm2 customForm |
+	playForm1 := Form extent: 16 @ 16 depth: 32.
+	playForm2 := Form extent: 16 @ 16 depth: 32.
+	pauseForm1 := Form extent: 16 @ 16 depth: 32.
+	pauseForm2 := Form extent: 16 @ 16 depth: 32.
+	stepForm1 := Form extent: 16 @ 16 depth: 32.
+	stepForm2 := Form extent: 16 @ 16 depth: 32.
+	customForm := Form extent: 16 @ 16 depth: 32.
+	iconsByName := Dictionary newFrom: {
+			               (#smallPrintIt -> playForm1).
+			               (#testYellow -> pauseForm1).
+			               (#forward -> stepForm1).
+			               (#glamorousThrough -> customForm) }.
+	app := SpApplication new.
+	(app stub iconNamed: Any) will: [ :iconName | iconsByName at: iconName ].
+	controlsGui application: app.
+
+	playPauseButton := controlsGui newButton.
+	stepButton := controlsGui newButton
+		              iconName: #forward;
+		              yourself.
+	customButton := controlsGui newButton
+		                iconName: #forward;
+		                yourself.
+	controlsGui
+		registerPlayPauseButton: playPauseButton configuration: (Dictionary newFrom: {
+						 (#playLabel -> 'Play').
+						 (#pauseLabel -> 'Pause').
+						 (#playIcon -> #smallPrintIt).
+						 (#pauseIcon -> #testYellow).
+						 (#playHelp -> 'Play simulation').
+						 (#pauseHelp -> 'Pause simulation') });
+		registerButton: playPauseButton iconName: #smallPrintIt;
+		registerButton: stepButton iconName: #forward;
+		registerButton: customButton iconName: #forward;
+		registerButton: stepButton iconName: nil;
+		buttons: {
+				playPauseButton.
+				stepButton.
+				customButton }.
+	customButton iconName: #glamorousThrough.
+
+	self assert: playPauseButton icon identicalTo: playForm1.
+	self assert: stepButton icon identicalTo: stepForm1.
+	self assert: customButton icon identicalTo: customForm.
+
+	iconsByName
+		at: #smallPrintIt put: playForm2;
+		at: #testYellow put: pauseForm2;
+		at: #forward put: stepForm2.
+
+	controlsGui refreshIcons.
+	self assert: playPauseButton icon identicalTo: playForm2.
+	self assert: stepButton icon identicalTo: stepForm2.
+	self assert: customButton icon identicalTo: customForm.
+
+	controlsGui updateRunningState: true.
+	self assert: playPauseButton icon identicalTo: pauseForm2.
+	iconsByName at: #testYellow put: pauseForm1.
+	controlsGui refreshIcons.
+	self assert: playPauseButton icon identicalTo: pauseForm1
 ]

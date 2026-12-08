@@ -39,7 +39,7 @@ OPSimulationAnimator >> activeAnimation [
 { #category : 'private' }
 OPSimulationAnimator >> actorFillColor [
 
-	^ Color lightOrange lighter
+	^ self diagramTheme simulationActorFillColor
 ]
 
 { #category : 'animating' }
@@ -187,6 +187,13 @@ OPSimulationAnimator >> diagramController: aDiagramController [
 	diagramController := aDiagramController
 ]
 
+{ #category : 'private' }
+OPSimulationAnimator >> diagramTheme [
+
+	diagramController ifNotNil: [ :controller | controller diagramElement ifExists: [ :diagram | ^ diagram diagramTheme ] ].
+	^ OPDiagramTheme current
+]
+
 { #category : 'animating' }
 OPSimulationAnimator >> durationForDelay: aDelayMilliseconds isPlaying: isPlaying [
 
@@ -208,8 +215,8 @@ OPSimulationAnimator >> durationForDelay: aDelayMilliseconds isPlaying: isPlayin
 { #category : 'private' }
 OPSimulationAnimator >> edgeAccentColorFor: aTransfer [
 
-	aTransfer kind == #reset ifTrue: [ ^ Color fromHexString: 'D9534F' ].
-	^ Color fromHexString: 'E67E22'
+	aTransfer kind == #reset ifTrue: [ ^ self diagramTheme simulationResetColor ].
+	^ self diagramTheme simulationAccentColor
 ]
 
 { #category : 'private' }
@@ -313,7 +320,7 @@ OPSimulationAnimator >> newTokenShapeFor: aTransfer [
 		  size: 12;
 		  color: (self edgeAccentColorFor: aTransfer);
 		  border: (RSBorder new
-				   color: Color white;
+				   color: self diagramTheme simulationTokenBorderColor;
 				   width: 1.5;
 				   yourself);
 		  yourself

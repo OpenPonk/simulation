@@ -15,7 +15,9 @@ Class {
 		'onDelayChangedBlock',
 		'showsAnimationControl',
 		'animateCheckBox',
-		'onAnimationToggledBlock'
+		'onAnimationToggledBlock',
+		'buttonIconEntries',
+		'isRunning'
 	],
 	#category : 'OpenPonk-Simulation-Simulation',
 	#package : 'OpenPonk-Simulation',
@@ -46,6 +48,8 @@ OPSimulationControlsGUI >> clearTrackedButtons [
 
 	playPauseButton := nil.
 	playPauseConfiguration := nil.
+	isRunning := false.
+	buttonIconEntries removeAll.
 	stepButtons removeAll
 ]
 
@@ -81,6 +85,8 @@ OPSimulationControlsGUI >> initializePresenters [
 	super initializePresenters.
 	buttons := OrderedCollection new.
 	stepButtons := OrderedCollection new.
+	buttonIconEntries := IdentityDictionary new.
+	isRunning := false.
 	showsDelayControl := true.
 	showsAnimationControl := true.
 	delayLabel := self newLabel
@@ -144,6 +150,19 @@ OPSimulationControlsGUI >> preferredWidth [
 	^ 210
 ]
 
+{ #category : 'updating' }
+OPSimulationControlsGUI >> refreshIcons [
+
+	self updatePlayPauseButtonForRunning: isRunning.
+	buttonIconEntries keys copy do: [ :eachButton |
+			eachButton == playPauseButton ifFalse: [
+					| iconEntry |
+					iconEntry := buttonIconEntries at: eachButton.
+					eachButton icon == iconEntry value ifTrue: [
+							eachButton iconName: iconEntry key.
+							buttonIconEntries at: eachButton put: iconEntry key -> eachButton icon ] ] ]
+]
+
 { #category : 'layout' }
 OPSimulationControlsGUI >> refreshLayout [
 
@@ -163,6 +182,13 @@ OPSimulationControlsGUI >> refreshLayout [
 				height: self class buttonHeight ].
 	self showsAnimationControl ifTrue: [ boxLayout add: animateCheckBox height: self class buttonHeight ].
 	self layout: boxLayout
+]
+
+{ #category : 'updating' }
+OPSimulationControlsGUI >> registerButton: aButton iconName: anIconName [
+
+	anIconName ifNil: [ ^ self ].
+	buttonIconEntries at: aButton put: anIconName -> aButton icon
 ]
 
 { #category : 'updating' }
@@ -220,10 +246,10 @@ OPSimulationControlsGUI >> showsDelayControl: aBoolean [
 ]
 
 { #category : 'updating' }
-OPSimulationControlsGUI >> updatePlayPauseButtonForRunning: isRunning [
+OPSimulationControlsGUI >> updatePlayPauseButtonForRunning: aBoolean [
 
 	playPauseButton ifNil: [ ^ self ].
-	isRunning
+	aBoolean
 		ifTrue: [
 				playPauseButton
 					label: (playPauseConfiguration at: #pauseLabel);
@@ -237,8 +263,9 @@ OPSimulationControlsGUI >> updatePlayPauseButtonForRunning: isRunning [
 ]
 
 { #category : 'updating' }
-OPSimulationControlsGUI >> updateRunningState: isRunning [
+OPSimulationControlsGUI >> updateRunningState: aBoolean [
 
-	self updatePlayPauseButtonForRunning: isRunning.
-	stepButtons do: [ :eachButton | eachButton enabled: isRunning not ]
+	isRunning := aBoolean.
+	self updatePlayPauseButtonForRunning: aBoolean.
+	stepButtons do: [ :eachButton | eachButton enabled: aBoolean not ]
 ]

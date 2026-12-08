@@ -103,6 +103,67 @@ OPSimulationAnimatorTest >> tearDown [
 ]
 
 { #category : 'tests' }
+OPSimulationAnimatorTest >> testAnimatorUsesDiagramThemeColorsInLightAndDarkAndFallback [
+
+	| firstController secondController edgeController edgeShape actorShape transfer resetTransfer canvas darkTheme lightTheme tokenShape labelShape detachedAnimator |
+	firstController := diagramController showInDiagramModel: firstElement.
+	secondController := diagramController showInDiagramModel: secondElement.
+	edgeController := diagramController showInDiagramModel: firstEdge.
+	firstController roassalShape translateTo: 0 @ 0.
+	secondController roassalShape translateTo: 100 @ 0.
+	edgeShape := edgeController roassalShape.
+	actorShape := secondController roassalShape.
+	canvas := diagramController canvas.
+	darkTheme := OPDiagramTheme dark.
+	lightTheme := OPDiagramTheme light.
+
+	transfer := (OPSimulationTransfer source: firstElement edge: firstEdge target: secondElement)
+		            actorModel: secondElement;
+		            amount: 2;
+		            phase: 1;
+		            yourself.
+	resetTransfer := (OPSimulationTransfer source: firstElement edge: firstEdge target: secondElement)
+		                 amount: 3;
+		                 kind: #reset;
+		                 phase: 1;
+		                 yourself.
+
+	OPDiagramTheme use: darkTheme during: [
+			animator animateTransfers: { transfer } delay: 1000 isPlaying: true.
+			animator activeAnimation refresh.
+			self assert: actorShape color equals: darkTheme simulationActorFillColor.
+			self assert: edgeShape color equals: darkTheme simulationAccentColor.
+			tokenShape := canvas shapes detect: [ :each | each isKindOf: RSCircle ].
+			self assert: tokenShape color equals: darkTheme simulationAccentColor.
+			self assert: tokenShape border color equals: darkTheme simulationTokenBorderColor.
+			labelShape := canvas shapes detect: [ :each | (each isKindOf: RSLabel) and: [ each text = '2' ] ].
+			self assert: labelShape color equals: darkTheme simulationAccentColor.
+			animator cancel.
+
+			animator animateTransfers: { resetTransfer } delay: 1000 isPlaying: true.
+			animator activeAnimation refresh.
+			self assert: edgeShape color equals: darkTheme simulationResetColor.
+			tokenShape := canvas shapes detect: [ :each | each isKindOf: RSCircle ].
+			self assert: tokenShape color equals: darkTheme simulationResetColor.
+			self assert: tokenShape border color equals: darkTheme simulationTokenBorderColor.
+			labelShape := canvas shapes detect: [ :each | (each isKindOf: RSLabel) and: [ each text = '3' ] ].
+			self assert: labelShape color equals: darkTheme simulationResetColor.
+			animator cancel.
+
+			diagramController diagramElement useDiagramTheme: lightTheme during: [
+					animator animateTransfers: { transfer } delay: 1000 isPlaying: true.
+					animator activeAnimation refresh.
+					self assert: actorShape color equals: lightTheme simulationActorFillColor.
+					self assert: edgeShape color equals: lightTheme simulationAccentColor.
+					tokenShape := canvas shapes detect: [ :each | each isKindOf: RSCircle ].
+					self assert: tokenShape border color equals: lightTheme simulationTokenBorderColor.
+					animator cancel ].
+
+			detachedAnimator := OPSimulationAnimator on: nil highlighter: nil.
+			self assert: detachedAnimator diagramTheme equals: darkTheme ]
+]
+
+{ #category : 'tests' }
 OPSimulationAnimatorTest >> testCancelRemovesOverlaysRestoresHighlightsAndUnblocksWaiter [
 
 	| firstController secondController edgeController edgeShape originalColor originalWidth canvas shapesBefore waiterDone transfer |
@@ -379,7 +440,7 @@ OPSimulationAnimatorTest >> testPolylineControlPointsAndStaleAnimationFinishAreH
 { #category : 'tests' }
 OPSimulationAnimatorTest >> testResetTransferUsesDistinctAccentColorAndAccessorsReportCollaborators [
 
-	| firstController secondController edgeController edgeShape resetTransfer labelShape |
+	| firstController secondController edgeController edgeShape resetTransfer labelShape expectedResetColor |
 	self assert: animator diagramController identicalTo: diagramController.
 	self assert: animator highlighter identicalTo: highlighter.
 	self assert: animator isEnabled description: 'Animator must start enabled by default'.
@@ -390,6 +451,7 @@ OPSimulationAnimatorTest >> testResetTransferUsesDistinctAccentColorAndAccessors
 	firstController roassalShape translateTo: 0 @ 0.
 	secondController roassalShape translateTo: 100 @ 0.
 	edgeShape := edgeController roassalShape.
+	expectedResetColor := OPDiagramTheme current simulationResetColor.
 
 	resetTransfer := (OPSimulationTransfer source: firstElement edge: firstEdge target: secondElement)
 		                 amount: 2;
@@ -397,16 +459,43 @@ OPSimulationAnimatorTest >> testResetTransferUsesDistinctAccentColorAndAccessors
 		                 yourself.
 	animator animateTransfers: { resetTransfer } delay: 1000 isPlaying: true.
 	animator activeAnimation refresh.
-	self assert: edgeShape color equals: (Color fromHexString: 'D9534F').
+	self assert: edgeShape color equals: expectedResetColor.
 	labelShape := diagramController canvas shapes detect: [ :each | (each isKindOf: RSLabel) and: [ each text = '2' ] ].
-	self assert: labelShape color equals: (Color fromHexString: 'D9534F').
+	self assert: labelShape color equals: expectedResetColor.
 	animator cancel
+]
+
+{ #category : 'tests' }
+OPSimulationAnimatorTest >> testSimulationThemeExtensionsAndContrastInLightAndDark [
+
+	| lightTheme |
+	lightTheme := OPDiagramTheme light.
+	self assert: lightTheme simulationActiveColor equals: Color orange.
+	self assert: lightTheme simulationAccentColor equals: (Color fromHexString: 'E67E22').
+	self assert: lightTheme simulationResetColor equals: (Color fromHexString: 'D9534F').
+	self assert: lightTheme simulationActorFillColor equals: Color lightOrange lighter.
+	self assert: lightTheme simulationTokenBorderColor equals: Color white.
+
+	{
+		OPDiagramTheme dark.
+		(OPDiagramTheme forUITheme: DarkBlueTheme new) } do: [ :darkTheme |
+			{
+				darkTheme simulationActiveColor.
+				darkTheme simulationAccentColor.
+				darkTheme simulationResetColor } do: [ :foregroundColor |
+					self
+						assert: (darkTheme contrastRatioBetween: foregroundColor and: darkTheme canvasColor) >= 4.5
+						description: 'Dark simulation accent colors must achieve at least 4.5:1 contrast against canvas' ].
+			self
+				assert: (darkTheme contrastRatioBetween: darkTheme textColor and: darkTheme simulationActorFillColor) >= 4.5
+				description: 'Dark simulation actor fill must preserve at least 4.5:1 text contrast'.
+			self assert: darkTheme simulationTokenBorderColor equals: darkTheme canvasColor ]
 ]
 
 { #category : 'tests' }
 OPSimulationAnimatorTest >> testTwoPhaseAnimationHighlightsEdgesAndActorCleansUpOnCompletionAndSignalsWaiter [
 
-	| firstController secondController thirdController firstEdgeController secondEdgeController firstEdgeShape secondEdgeShape actorShape originalActorFill originalActorBorder canvas shapesBefore phase1Transfer phase2Transfer sequenceAnimation phase1Anim phase2Anim waiterDone labelShape |
+	| firstController secondController thirdController firstEdgeController secondEdgeController firstEdgeShape secondEdgeShape actorShape originalActorFill originalActorBorder canvas shapesBefore phase1Transfer phase2Transfer sequenceAnimation phase1Anim phase2Anim waiterDone labelShape currentTheme |
 	firstController := diagramController showInDiagramModel: firstElement.
 	secondController := diagramController showInDiagramModel: secondElement.
 	thirdController := diagramController showInDiagramModel: thirdElement.
@@ -423,6 +512,7 @@ OPSimulationAnimatorTest >> testTwoPhaseAnimationHighlightsEdgesAndActorCleansUp
 	originalActorBorder := actorShape borderColor.
 	canvas := diagramController canvas.
 	shapesBefore := canvas shapes size.
+	currentTheme := OPDiagramTheme current.
 
 	phase1Transfer := (OPSimulationTransfer source: firstElement edge: firstEdge target: secondElement)
 		                  actorModel: secondElement;
@@ -444,7 +534,7 @@ OPSimulationAnimatorTest >> testTwoPhaseAnimationHighlightsEdgesAndActorCleansUp
 	sequenceAnimation := animator activeAnimation.
 	self assert: sequenceAnimation class identicalTo: RSSequentialAnimation.
 	self assert: sequenceAnimation animations size equals: 2.
-	self assert: actorShape color equals: Color lightOrange lighter.
+	self assert: actorShape color equals: currentTheme simulationActorFillColor.
 
 	waiterDone := Semaphore new.
 	[
@@ -459,7 +549,7 @@ OPSimulationAnimatorTest >> testTwoPhaseAnimationHighlightsEdgesAndActorCleansUp
 	self assert: secondEdgeShape border width equals: 1.
 	self assert: canvas shapes size equals: shapesBefore + 2.
 	labelShape := canvas shapes detect: [ :each | (each isKindOf: RSLabel) and: [ each text = '3' ] ].
-	self assert: labelShape color equals: (Color fromHexString: 'E67E22').
+	self assert: labelShape color equals: currentTheme simulationAccentColor.
 	self assert: (waiterDone waitTimeoutMilliseconds: 40) description: 'Completion waiter must stay blocked while animation runs'.
 
 	phase1Anim stepWithNumber: 1.

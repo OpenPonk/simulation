@@ -120,6 +120,33 @@ OPSimulationGUITest >> testAnimatorToggleResetAndClosedGuiStepSafety [
 ]
 
 { #category : 'tests' }
+OPSimulationGUITest >> testButtonIconsResolveWithoutDeprecatedIconNameWarnings [
+
+	| app requestedIconNames deprecatedIconNames |
+	requestedIconNames := OrderedCollection new.
+	app := SpApplication new.
+	(app stub iconNamed: Any) will: [ :iconName |
+			requestedIconNames add: iconName.
+			Smalltalk ui icons iconNamed: iconName ].
+	editor application: app.
+
+	simulationGui := OPTestSimulationGUI new
+		                 supportsSavingStateFlag: true;
+		                 hasConfigurationFlag: true;
+		                 diagramController: diagramController;
+		                 open;
+		                 yourself.
+	simulationGui controlsPresenter updateRunningState: true.
+	simulationGui controlsPresenter updateRunningState: false.
+
+	self denyEmpty: requestedIconNames.
+	deprecatedIconNames := requestedIconNames reject: [ :eachName | (Smalltalk ui icons basicIconFormSetNamed: eachName) isNotNil ].
+	self assertEmpty: deprecatedIconNames.
+	simulationGui buttons do: [ :eachButton |
+		self assert: (eachButton icon isKindOf: Form) description: 'Every simulation control button must resolve a valid Form icon' ]
+]
+
+{ #category : 'tests' }
 OPSimulationGUITest >> testButtonItemsAndModularCompositionWithoutMandatoryButtons [
 
 	| buttonsByLabel saveCountBefore loadCountBefore |
@@ -419,6 +446,58 @@ OPSimulationGUITest >> testStepSimulatorOfControllerStepsElementAndReturnsGui [
 
 	returnedGui stepSimulatorOfController: elementController.
 	self assert: firstSimulator stepCount equals: 2
+]
+
+{ #category : 'tests' }
+OPSimulationGUITest >> testThemeChangeRefreshesControlIconsVisualsAndUnsubscribesOnClose [
+
+	| app stepForm1 stepForm2 stepButton layoutBefore visualCountBefore windowGui window |
+	stepForm1 := Form extent: 16 @ 16 depth: 32.
+	stepForm2 := Form extent: 16 @ 16 depth: 32.
+	app := SpApplication new.
+	(app stub iconNamed: Any) will: [ :iconName |
+			iconName == #forward
+				ifTrue: [ stepForm1 ]
+				ifFalse: [ Smalltalk ui icons iconNamed: iconName ] ].
+	editor application: app.
+
+	simulationGui := OPTestSimulationGUI new
+		                 supportsSavingStateFlag: true;
+		                 hasConfigurationFlag: true;
+		                 diagramController: diagramController;
+		                 open;
+		                 yourself.
+	self
+		assert: (OPDiagramTheme announcer subscriptions subscriptions anySatisfy: [ :each | each subscriber == simulationGui ])
+		description: 'Opening simulation GUI must subscribe to OPThemeChanged announcements'.
+
+	stepButton := simulationGui buttons detect: [ :each | each label = 'Step' ].
+	self assert: stepButton icon identicalTo: stepForm1.
+	layoutBefore := simulationGui controlsPresenter layout.
+	visualCountBefore := simulationGui visualUpdateCount.
+
+	stepForm1 := stepForm2.
+	OPDiagramTheme announceThemeChanged.
+	self assert: stepButton icon identicalTo: stepForm2.
+	self assert: simulationGui controlsPresenter layout identicalTo: layoutBefore.
+	self assert: simulationGui visualUpdateCount equals: visualCountBefore + 1.
+
+	simulationGui close.
+	self
+		deny: (OPDiagramTheme announcer subscriptions subscriptions anySatisfy: [ :each | each subscriber == simulationGui ])
+		description: 'Closing simulation GUI must unsubscribe from OPThemeChanged announcements'.
+
+	windowGui := OPTestSimulationGUI new.
+	window := windowGui asWindow.
+	[
+		window open.
+		self
+			assert: (OPDiagramTheme announcer subscriptions subscriptions anySatisfy: [ :each | each subscriber == windowGui ])
+			description: 'Opening simulation GUI via asWindow must subscribe to OPThemeChanged announcements'.
+		windowGui refreshTheme ] ensure: [ window close ].
+	self
+		deny: (OPDiagramTheme announcer subscriptions subscriptions anySatisfy: [ :each | each subscriber == windowGui ])
+		description: 'Closing simulation GUI window created via asWindow must unsubscribe from OPThemeChanged announcements'
 ]
 
 { #category : 'tests' }
