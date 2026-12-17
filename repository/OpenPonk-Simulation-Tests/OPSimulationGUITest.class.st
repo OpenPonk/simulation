@@ -501,6 +501,25 @@ OPSimulationGUITest >> testThemeChangeRefreshesControlIconsVisualsAndUnsubscribe
 ]
 
 { #category : 'tests' }
+OPSimulationGUITest >> testThemeSubscriptionOnUnopenedWindowIsWeak [
+
+	| unopenedGui unopenedWindow subscriptions subscription |
+	unopenedGui := OPTestSimulationGUI new.
+	[
+		unopenedWindow := unopenedGui asWindow.
+		self assert: unopenedWindow presenter identicalTo: unopenedGui.
+		subscriptions := OPDiagramTheme announcer subscriptions subscriptions select: [ :each | each subscriber == unopenedGui ].
+		self assert: subscriptions size equals: 1.
+		subscription := subscriptions anyOne.
+		self assert: subscription class identicalTo: WeakAnnouncementSubscription.
+		self assert: subscription announcementClass identicalTo: OPThemeChanged.
+		self assert: subscription subscriber identicalTo: unopenedGui.
+		self assert: subscription action class identicalTo: WeakMessageSend.
+		self assert: subscription action receiver identicalTo: unopenedGui.
+		self assert: subscription action selector equals: #refreshTheme ] ensure: [ OPDiagramTheme announcer unsubscribe: unopenedGui ]
+]
+
+{ #category : 'tests' }
 OPSimulationGUITest >> testUnopenedGuiSessionCloseCleansUpAndResetRefreshesOpenConfiguration [
 
 	| unopenedGui configBefore refreshCountBefore |
