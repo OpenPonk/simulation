@@ -163,7 +163,9 @@ OPSimulationSessionTest >> testDefaultUiDispatcherExecutesOnUiThreadAndCancelsPe
 		session uiDispatcher value: [
 				executedOnUi := UIManager default uiProcess isNil or: [ Processor activeProcess == UIManager default uiProcess ].
 				done signal ] ] fork.
-	self deny: (done waitTimeoutSeconds: 2) description: 'Default UI dispatcher must execute deferred block on UI process'.
+	self
+		deny: (self waitForSemaphore: done timeoutMilliseconds: 2000)
+		description: 'Default UI dispatcher must execute deferred block on UI process'.
 	self assert: executedOnUi description: 'Deferred block must run on the UI process when one is active'.
 
 	inlineOnUi := false.
@@ -172,7 +174,7 @@ OPSimulationSessionTest >> testDefaultUiDispatcherExecutesOnUiThreadAndCancelsPe
 			session uiDispatcher value: [ inlineOnUi := true ].
 			uiDone signal ].
 	self
-		deny: (uiDone waitTimeoutSeconds: 2)
+		deny: (self waitForSemaphore: uiDone timeoutMilliseconds: 2000)
 		description: 'Default UI dispatcher invoked on UI process must run inline without deadlocking'.
 	self assert: inlineOnUi description: 'Block dispatched from UI process must execute inline'.
 
@@ -300,4 +302,17 @@ OPSimulationSessionTest >> testStepInvokesWillStepAndStepElementControllerAnnoun
 	session stepElementController: elementController.
 	self assert: willStepCount equals: 2.
 	self assert: steppedEvents size equals: 2
+]
+
+{ #category : 'private' }
+OPSimulationSessionTest >> waitForSemaphore: aSemaphore timeoutMilliseconds: aTimeoutMilliseconds [
+
+	| startTime |
+	Processor activeProcess == UIManager default uiProcess ifFalse: [
+		^ aSemaphore waitTimeoutMilliseconds: aTimeoutMilliseconds ].
+	startTime := Time millisecondClockValue.
+	[ aSemaphore waitTimeoutMilliseconds: 10 ] whileTrue: [
+			(Time millisecondsSince: startTime) >= aTimeoutMilliseconds ifTrue: [ ^ true ].
+			self currentWorld doOneCycleNow ].
+	^ false
 ]
