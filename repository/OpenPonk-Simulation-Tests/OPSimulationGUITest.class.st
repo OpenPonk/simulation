@@ -431,6 +431,49 @@ OPSimulationGUITest >> testShowConfigurationIdempotencyNilPresenterAndReloadColl
 ]
 
 { #category : 'tests' }
+OPSimulationGUITest >> testSimulationStateAndAnimationLayersComposeAboveValidationAndPreserveUnderlyingHighlights [
+
+	| entityModel entityShape validationHighlighter |
+	entityModel := OPTestEntityModel new.
+	entityModel instVarNamed: #uuid put: UUID new.
+	entityShape := (diagramController showInDiagramModel: entityModel) roassalShape.
+	entityShape borderColor: Color black.
+	entityShape borderWidth: 1.
+
+	validationHighlighter := OPDiagramHighlighter
+		                         on: diagramController
+		                         layer: #validationSeverity
+		                         priority: OPDiagramHighlighter validationSeverityPriority.
+	validationHighlighter highlightStrokeOfModel: entityModel color: Color red.
+	self assert: entityShape borderColor equals: Color red.
+
+	simulationGui := OPTestSimulationGUI diagramController: diagramController.
+	self assert: simulationGui highlighter priority equals: OPDiagramHighlighter simulationStatePriority.
+	self assert: simulationGui animator highlighter priority equals: OPDiagramHighlighter simulationAnimationPriority.
+	self deny: simulationGui animator highlighter identicalTo: simulationGui highlighter.
+
+	simulationGui highlighter highlightStrokeOfModel: entityModel color: Color green width: 2.
+	self assert: entityShape borderColor equals: Color green.
+	self assert: entityShape border width equals: 2.
+
+	simulationGui animator highlighter highlightStrokeOfModel: entityModel color: Color orange width: 3.
+	self assert: entityShape borderColor equals: Color orange.
+	self assert: entityShape border width equals: 3.
+
+	simulationGui animator highlighter restoreStrokeOfModel: entityModel.
+	self assert: entityShape borderColor equals: Color green.
+	self assert: entityShape border width equals: 2.
+
+	simulationGui close.
+	self assert: entityShape borderColor equals: Color red.
+	self assert: entityShape border width equals: 1.
+
+	validationHighlighter clearAll.
+	self assert: entityShape borderColor equals: Color black.
+	self assert: entityShape border width equals: 1
+]
+
+{ #category : 'tests' }
 OPSimulationGUITest >> testStepSimulatorOfControllerStepsElementAndReturnsGui [
 
 	| returnedGui firstSimulator secondSimulator |

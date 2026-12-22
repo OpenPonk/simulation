@@ -326,8 +326,16 @@ OPSimulationGUI >> initializeWindow: aWindow [
 OPSimulationGUI >> initializeWithController [
 	"Creates session, highlighter, animator, simulator, and action controls for diagramController."
 
-	highlighter := OPDiagramHighlighter on: diagramController.
-	animator := OPSimulationAnimator on: diagramController highlighter: highlighter.
+	| animationHighlighter |
+	highlighter := OPDiagramHighlighter
+		               on: diagramController
+		               layer: #simulationState
+		               priority: OPDiagramHighlighter simulationStatePriority.
+	animationHighlighter := OPDiagramHighlighter
+		                        on: diagramController
+		                        layer: #simulationAnimation
+		                        priority: OPDiagramHighlighter simulationAnimationPriority.
+	animator := OPSimulationAnimator on: diagramController highlighter: animationHighlighter.
 	animator isEnabled: controlsPresenter isAnimationEnabled.
 	session := self sessionClass diagramController: diagramController simulatorClass: self simulatorClass.
 	session stepCompletionWaiter: [ animator ifNotNil: [ :activeAnimator | activeAnimator waitForCompletion ] ].
