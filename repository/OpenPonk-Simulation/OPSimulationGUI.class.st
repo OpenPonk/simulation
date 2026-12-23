@@ -129,6 +129,12 @@ OPSimulationGUI >> buttons [
 	^ buttons
 ]
 
+{ #category : 'private - hooks' }
+OPSimulationGUI >> clearSimulationVisuals [
+
+	highlighter ifNotNil: [ :activeHighlighter | activeHighlighter clearAll ]
+]
+
 { #category : 'windows' }
 OPSimulationGUI >> close [
 
@@ -142,7 +148,7 @@ OPSimulationGUI >> closed [
 	OPDiagramTheme announcer unsubscribe: self.
 	self class registry unregister: self.
 	animator ifNotNil: [ :activeAnimator | activeAnimator cancel ].
-	highlighter ifNotNil: [ :activeHighlighter | activeHighlighter clearAll ].
+	self clearSimulationVisuals.
 	configurationPresenter := nil.
 	isConfigurationVisible := false.
 	activeSession := session.
@@ -168,12 +174,13 @@ OPSimulationGUI >> connectSessionCallbacks [
 		onCancelVisuals: [ animator ifNotNil: [ :activeAnimator | activeAnimator completeImmediately ] ];
 		onWillReload: [
 				animator ifNotNil: [ :activeAnimator | activeAnimator cancel ].
-				highlighter ifNotNil: [ :activeHighlighter | activeHighlighter clearAll ] ];
+				self clearSimulationVisuals ];
 		onReloaded: [ self handleReloaded ];
 		onClosed: [ self handleSessionClosed ];
 		onStepped: [ :event | self handleSimulatorStepped: event ];
 		onAction: [ :event | self handleSimulatorAction: event ];
 		onReset: [ :event | self handleSimulatorReset: event ];
+		onStateSaved: [ self handleStateSaved ];
 		onRunningStateChanged: [ :isRunning | controlsPresenter updateRunningState: isRunning ]
 ]
 
@@ -257,7 +264,7 @@ OPSimulationGUI >> handleSimulatorAction: anActionEvent [
 OPSimulationGUI >> handleSimulatorReset: aResetEvent [
 
 	animator ifNotNil: [ :activeAnimator | activeAnimator cancel ].
-	highlighter ifNotNil: [ :activeHighlighter | activeHighlighter clearAll ].
+	self clearSimulationVisuals.
 	configurationPresenter ifNotNil: [ :activeConfiguration | activeConfiguration refreshFromSimulator ].
 	controlsPresenter updateRunningState: (session isNotNil and: [ session isRunning ]).
 	self updateSimulationVisuals
@@ -269,6 +276,12 @@ OPSimulationGUI >> handleSimulatorStepped: anEvent [
 	self animateStepEvent: anEvent onCompleted: [
 			self updateSimulationVisuals.
 			self afterStepVisualsUpdated ]
+]
+
+{ #category : 'private - updating' }
+OPSimulationGUI >> handleStateSaved [
+
+	self updateSimulationVisuals
 ]
 
 { #category : 'testing' }

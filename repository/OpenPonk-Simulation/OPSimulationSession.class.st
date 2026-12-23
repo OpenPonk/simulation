@@ -208,6 +208,12 @@ OPSimulationSession >> onRunningStateChanged: aBlock [
 ]
 
 { #category : 'callbacks' }
+OPSimulationSession >> onStateSaved: aBlock [
+
+	callbacks at: #stateSaved put: aBlock
+]
+
+{ #category : 'callbacks' }
 OPSimulationSession >> onStepped: aBlock [
 
 	callbacks at: #stepped put: aBlock
@@ -261,7 +267,10 @@ OPSimulationSession >> reset [
 { #category : 'actions' }
 OPSimulationSession >> saveState [
 
-	diagramSimulator ifNotNil: [ :simulator | simulator saveState ]
+	self invokeCallback: #cancelVisuals.
+	diagramSimulator ifNil: [ ^ self ].
+	diagramSimulator saveState.
+	self invokeCallback: #stateSaved
 ]
 
 { #category : 'accessing' }

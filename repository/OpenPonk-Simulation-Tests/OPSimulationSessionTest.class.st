@@ -251,6 +251,29 @@ OPSimulationSessionTest >> testReloadPreservesDelayAndRebuildsSimulatorOnModelCh
 ]
 
 { #category : 'tests' }
+OPSimulationSessionTest >> testSaveStateInvokesCancelVisualsAndStateSavedCallbacks [
+
+	| cancelCount savedCount |
+	cancelCount := 0.
+	savedCount := 0.
+	session := OPSimulationSession diagramController: diagramController simulatorClass: OPTestSimulationDiagramSimulator.
+	session
+		onCancelVisuals: [ cancelCount := cancelCount + 1 ];
+		onStateSaved: [ savedCount := savedCount + 1 ];
+		start.
+
+	session saveState.
+	self assert: cancelCount equals: 1.
+	self assert: savedCount equals: 1.
+	self assert: session diagramSimulator saveStateCount equals: 2.
+
+	session close.
+	session saveState.
+	self assert: cancelCount equals: 3.
+	self assert: savedCount equals: 1
+]
+
+{ #category : 'tests' }
 OPSimulationSessionTest >> testStepActionCallbackIdempotentStartInactiveReloadAndMetadata [
 
 	| actionEvents stepEvents firstSimulator |

@@ -177,6 +177,29 @@ OPSimulationGUITest >> testButtonItemsAndModularCompositionWithoutMandatoryButto
 ]
 
 { #category : 'tests' }
+OPSimulationGUITest >> testClearSimulationVisualsAndStateSavedHook [
+
+	| initialUpdateCount |
+	simulationGui := OPTestSimulationGUI diagramController: diagramController.
+	initialUpdateCount := simulationGui visualUpdateCount.
+	self assert: simulationGui visualClearCount equals: 0.
+
+	simulationGui session reset.
+	self assert: simulationGui visualClearCount equals: 1.
+	self assert: simulationGui visualUpdateCount equals: initialUpdateCount + 1.
+
+	simulationGui reloadController.
+	self assert: simulationGui visualClearCount equals: 2.
+	self assert: simulationGui visualUpdateCount equals: initialUpdateCount + 2.
+
+	simulationGui session saveState.
+	self assert: simulationGui visualUpdateCount equals: initialUpdateCount + 3.
+
+	simulationGui close.
+	self assert: simulationGui visualClearCount equals: 3
+]
+
+{ #category : 'tests' }
 OPSimulationGUITest >> testCloseClosedWindowMorphAndActivateAreSafeBeforeOpenAndIdempotent [
 
 	| unopenedGui activeSession |

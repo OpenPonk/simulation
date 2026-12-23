@@ -11,7 +11,8 @@ Class {
 		'showsDelayControlFlag',
 		'visualUpdateCount',
 		'actionEvents',
-		'customButtonsBlock'
+		'customButtonsBlock',
+		'visualClearCount'
 	],
 	#category : 'OpenPonk-Simulation-Tests-Simulation',
 	#package : 'OpenPonk-Simulation-Tests',
@@ -44,6 +45,13 @@ OPTestSimulationGUI >> buttonItems [
 					 help: 'Extra action'
 					 action: [ ]) ].
 	^ items
+]
+
+{ #category : 'private - hooks' }
+OPTestSimulationGUI >> clearSimulationVisuals [
+
+	visualClearCount := visualClearCount + 1.
+	super clearSimulationVisuals
 ]
 
 { #category : 'accessing' }
@@ -91,6 +99,7 @@ OPTestSimulationGUI >> initialize [
 	hasConfigurationFlag := false.
 	showsDelayControlFlag := true.
 	visualUpdateCount := 0.
+	visualClearCount := 0.
 	actionEvents := OrderedCollection new
 ]
 
@@ -128,6 +137,12 @@ OPTestSimulationGUI >> supportsSavingStateFlag: aBoolean [
 OPTestSimulationGUI >> updateSimulationVisuals [
 
 	visualUpdateCount := visualUpdateCount + 1
+]
+
+{ #category : 'accessing' }
+OPTestSimulationGUI >> visualClearCount [
+
+	^ visualClearCount
 ]
 
 { #category : 'accessing' }
