@@ -2,7 +2,7 @@
 
 [![Nightly](https://github.com/OpenPonk/simulation/actions/workflows/nightly.yml/badge.svg)](https://github.com/OpenPonk/simulation/actions/workflows/nightly.yml) [![Coverage Status](https://coveralls.io/repos/github/OpenPonk/simulation/badge.svg?branch=master)](https://coveralls.io/github/OpenPonk/simulation?branch=master)
 
-Discrete-event and step-by-step simulation framework for [OpenPonk](https://openponk.org) models and diagrams. Used by [`borm-editor`](https://github.com/OpenPonk/borm-editor), [`BPMN`](https://github.com/OpenPonk/BPMN), and [`petrinets`](https://github.com/OpenPonk/petrinets).
+Discrete-event and step-by-step simulation framework for [OpenPonk](https://openponk.org) models and diagrams. Used by [`borm-editor`](https://github.com/OpenPonk/borm-editor), [`BPMN`](https://github.com/OpenPonk/BPMN), [`petrinets`](https://github.com/OpenPonk/petrinets), [`fsm-editor`](https://github.com/OpenPonk/fsm-editor), and [`markov-chains`](https://github.com/OpenPonk/markov-chains).
 
 ## Installation
 
