@@ -185,6 +185,26 @@ OPSimulationSessionTest >> testDefaultUiDispatcherExecutesOnUiThreadAndCancelsPe
 ]
 
 { #category : 'tests' }
+OPSimulationSessionTest >> testInactiveSessionAndUnattachedControllerHandleModelAndUndoEventsSafely [
+
+	| unattachedSession detachedControllerSession |
+	unattachedSession := OPSimulationSession new.
+	self assert: unattachedSession undoManager identicalTo: nil.
+	unattachedSession unsubscribeFromDiagram.
+
+	detachedControllerSession := OPSimulationSession
+		                             diagramController: OPTestDiagramController new
+		                             simulatorClass: OPTestSimulationDiagramSimulator.
+	self assert: detachedControllerSession undoManager identicalTo: nil.
+
+	session := OPSimulationSession diagramController: diagramController simulatorClass: OPTestSimulationDiagramSimulator.
+	session handleModelAnnouncement: (OPModelChanged model: rootModel).
+	session handleUndoRedoChanged: (OPUndoRedoChanged command: OPPropertyChangeCommand new).
+	self deny: session isActive description: 'Inactive session must ignore model and undo announcements without activating'.
+	self assert: session diagramSimulator identicalTo: nil
+]
+
+{ #category : 'tests' }
 OPSimulationSessionTest >> testPlayWaitsForStepCompletionWaiterBeyondDelayAndPauseUnblocks [
 
 	| stepCount firstStepStarted secondStepReached releaseVisualBarrier cancelCount |
@@ -325,6 +345,199 @@ OPSimulationSessionTest >> testStepInvokesWillStepAndStepElementControllerAnnoun
 	session stepElementController: elementController.
 	self assert: willStepCount equals: 2.
 	self assert: steppedEvents size equals: 2
+]
+
+{ #category : 'tests' }
+OPSimulationSessionTest >> testSteppedSessionMarksStaleBlocksActionsAndRecoversViaReloadOrReset [
+
+	| staleEvents reloadedCount initialSimulator stepBefore |
+	staleEvents := OrderedCollection new.
+	reloadedCount := 0.
+	session := OPSimulationSession diagramController: diagramController simulatorClass: OPTestSimulationDiagramSimulator.
+	session
+		uiDispatcher: [ :aBlock | aBlock value ];
+		onStaleStateChanged: [ :isStale | staleEvents add: isStale ];
+		onReloaded: [ reloadedCount := reloadedCount + 1 ];
+		start.
+	self deny: session hasStepped description: 'Fresh session must start unstepped'.
+	self deny: session isStale description: 'Fresh session must not start stale'.
+
+	"Unstepped property edit auto-reloads silently without becoming stale"
+	firstElement name: 'First Renamed'.
+	self assert: reloadedCount equals: 1.
+	self deny: session isStale description: 'Editing while unstepped must auto-reload rather than mark stale'.
+	self assertEmpty: staleEvents.
+
+	"Stepping sets hasStepped; subsequent edit marks stale and blocks stepping/play/saveState"
+	session diagramSimulator addAction: [ :item | item step ].
+	session step.
+	self assert: session hasStepped description: 'Stepping must mark session as stepped'.
+	initialSimulator := session diagramSimulator.
+	stepBefore := (initialSimulator simulatorOf: firstElement) stepCount.
+
+	firstElement name: 'Edited After Step'.
+	self assert: session isStale description: 'Editing after stepping must mark session stale'.
+	self assert: reloadedCount equals: 1.
+	self assert: staleEvents asArray equals: #( true ).
+
+	"Second edit while already stale does not duplicate stale notification"
+	secondElement name: 'Second Edited'.
+	self assert: staleEvents asArray equals: #( true ).
+
+	"Step, stepElementController:, play, and saveState are all blocked while stale"
+	session step.
+	session stepElementController: elementController.
+	session play.
+	session saveState.
+	self deny: session isRunning description: 'Play must be blocked while session is stale'.
+	self assert: (initialSimulator simulatorOf: firstElement) stepCount equals: stepBefore.
+	self assert: initialSimulator saveStateCount equals: 1.
+
+	"Reset while stale reloads simulator and clears stale state"
+	session reset.
+	self deny: session isStale description: 'Resetting a stale session must reload and clear stale state'.
+	self deny: session hasStepped description: 'Reloaded session must reset hasStepped to false'.
+	self deny: session diagramSimulator identicalTo: initialSimulator.
+	self assert: reloadedCount equals: 2.
+	self assert: staleEvents asArray equals: #( true false ).
+
+	"OPModelContentReplaced marks stepped session stale and explicit reload clears it"
+	session diagramSimulator addAction: [ :item | item step ].
+	session step.
+	rootModel announcer announce: (OPModelContentReplaced model: rootModel).
+	self assert: session isStale description: 'OPModelContentReplaced after stepping must mark session stale'.
+	session reload.
+	self deny: session isStale description: 'Explicit reload must clear stale state'.
+	self deny: session hasStepped description: 'Explicit reload must clear hasStepped'.
+
+	"Saving state resets hasStepped so subsequent edit auto-reloads cleanly"
+	session diagramSimulator addAction: [ :item | item step ].
+	session step.
+	self assert: session hasStepped description: 'Stepping must set hasStepped before saveState'.
+	session saveState.
+	self deny: session hasStepped description: 'Saving state must return session to unstepped baseline'.
+	firstElement name: 'After Save'.
+	self deny: session isStale description: 'Edit after saveState must auto-reload rather than mark stale'.
+	self assert: reloadedCount equals: 4
+]
+
+{ #category : 'tests' }
+OPSimulationSessionTest >> testUndoTransactionCoalescesToSingleReloadAndIgnoresNonModelClearAndOtherRootModel [
+
+	| projectController undoManager otherRoot otherChild otherChildViewModel firstViewModel secondViewModel willReloadCount reloadedCount |
+	projectController := diagramController projectController.
+	undoManager := projectController undoManager.
+	otherRoot := OPTestSimulationModel new
+		             name: 'Other Model';
+		             yourself.
+	otherChild := OPTestSimulationModel new
+		              name: 'Other Child';
+		              yourself.
+	otherRoot add: otherChild.
+	projectController project addModel: otherRoot.
+	firstViewModel := projectController viewModelRegistry viewModelFor: firstElement.
+	secondViewModel := projectController viewModelRegistry viewModelFor: secondElement.
+	otherChildViewModel := projectController viewModelRegistry viewModelFor: otherChild.
+
+	willReloadCount := 0.
+	reloadedCount := 0.
+	session := OPSimulationSession diagramController: diagramController simulatorClass: OPTestSimulationDiagramSimulator.
+	session
+		uiDispatcher: [ :aBlock | aBlock value ];
+		onWillReload: [ willReloadCount := willReloadCount + 1 ];
+		onReloaded: [ reloadedCount := reloadedCount + 1 ];
+		start.
+
+	"Multi-command transaction fires exactly one reload after completion"
+	undoManager inTransactionLabeled: 'Batch edit' do: [
+			undoManager execute: (OPPropertyChangeCommand
+					 viewModel: firstViewModel
+					 selector: #name
+					 oldValue: 'First'
+					 newValue: 'First-1').
+			undoManager execute: (OPPropertyChangeCommand
+					 viewModel: secondViewModel
+					 selector: #name
+					 oldValue: 'Second'
+					 newValue: 'Second-1') ].
+	self assert: willReloadCount equals: 1.
+	self assert: reloadedCount equals: 1.
+
+	"Standalone execute fires exactly one reload (no double notification from model changed + undo changed)"
+	undoManager execute: (OPPropertyChangeCommand
+			 viewModel: firstViewModel
+			 selector: #name
+			 oldValue: 'First-1'
+			 newValue: 'First-2').
+	self assert: willReloadCount equals: 2.
+	self assert: reloadedCount equals: 2.
+
+	"Undo and redo each fire exactly one reload"
+	undoManager undo.
+	self assert: reloadedCount equals: 3.
+	undoManager redo.
+	self assert: reloadedCount equals: 4.
+
+	"Non-model commands, project rename, unrelated root model edits, and undo clear do not reload"
+	undoManager execute: (OPRenameProjectCommand project: projectController project newName: 'Renamed Project').
+	undoManager record: OPChangeBoundsCommand new.
+	undoManager execute: (OPPropertyChangeCommand
+			 viewModel: otherChildViewModel
+			 selector: #name
+			 oldValue: 'Other Child'
+			 newValue: 'Other Child Updated').
+	undoManager clear.
+	self assert: willReloadCount equals: 4.
+	self assert: reloadedCount equals: 4
+]
+
+{ #category : 'tests' }
+OPSimulationSessionTest >> testWithoutModelChangeReactionSuppressesSelfInitiatedEditsAndAbortVisualsOnLifecycle [
+
+	| undoManager firstViewModel reloadedCount abortCount cancelCount |
+	undoManager := diagramController undoManager.
+	firstViewModel := diagramController projectController viewModelRegistry viewModelFor: firstElement.
+	reloadedCount := 0.
+	abortCount := 0.
+	cancelCount := 0.
+	session := OPSimulationSession diagramController: diagramController simulatorClass: OPTestSimulationDiagramSimulator.
+	session
+		uiDispatcher: [ :aBlock | aBlock value ];
+		onReloaded: [ reloadedCount := reloadedCount + 1 ];
+		onAbortVisuals: [ abortCount := abortCount + 1 ];
+		onCancelVisuals: [ cancelCount := cancelCount + 1 ];
+		start.
+
+	session withoutModelChangeReactionDo: [
+			undoManager execute: (OPPropertyChangeCommand
+					 viewModel: firstViewModel
+					 selector: #name
+					 oldValue: 'First'
+					 newValue: 'Self Saved').
+			firstElement name: 'Self Direct' ].
+	self assert: reloadedCount equals: 0.
+
+	"Step and saveState use cancelVisuals; reset, reload, and close use abortVisuals"
+	session step.
+	self assert: cancelCount equals: 1.
+	self assert: abortCount equals: 0.
+	session saveState.
+	self assert: cancelCount equals: 2.
+	self assert: abortCount equals: 0.
+
+	session reset.
+	self assert: abortCount equals: 1.
+	session reload.
+	self assert: abortCount equals: 2.
+
+	self
+		assert: (undoManager announcer subscriptions subscriptions anySatisfy: [ :each | each subscriber == session ])
+		description: 'Active session must subscribe to undo manager announcer'.
+	session close.
+	self assert: abortCount equals: 3.
+	self
+		deny: (undoManager announcer subscriptions subscriptions anySatisfy: [ :each | each subscriber == session ])
+		description: 'Closing session must unsubscribe from undo manager announcer'
 ]
 
 { #category : 'private' }

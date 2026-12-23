@@ -72,7 +72,10 @@ OPSimulationGUI >> addButtons [
 	controlsPresenter
 		showsDelayControl: self showsDelayControl;
 		buttons: buttons.
-	session ifNotNil: [ :activeSession | controlsPresenter updateRunningState: activeSession isRunning ].
+	session ifNotNil: [ :activeSession |
+			controlsPresenter
+				updateRunningState: activeSession isRunning;
+				updateStaleState: activeSession isStale ].
 	self
 		refreshLayout;
 		updateWindowExtent
@@ -172,6 +175,7 @@ OPSimulationGUI >> connectSessionCallbacks [
 	session
 		onWillStep: [ animator ifNotNil: [ :activeAnimator | activeAnimator completeImmediately ] ];
 		onCancelVisuals: [ animator ifNotNil: [ :activeAnimator | activeAnimator completeImmediately ] ];
+		onAbortVisuals: [ animator ifNotNil: [ :activeAnimator | activeAnimator cancel ] ];
 		onWillReload: [
 				animator ifNotNil: [ :activeAnimator | activeAnimator cancel ].
 				self clearSimulationVisuals ];
@@ -181,6 +185,7 @@ OPSimulationGUI >> connectSessionCallbacks [
 		onAction: [ :event | self handleSimulatorAction: event ];
 		onReset: [ :event | self handleSimulatorReset: event ];
 		onStateSaved: [ self handleStateSaved ];
+		onStaleStateChanged: [ :isStale | self handleStaleStateChanged: isStale ];
 		onRunningStateChanged: [ :isRunning | controlsPresenter updateRunningState: isRunning ]
 ]
 
@@ -239,7 +244,10 @@ OPSimulationGUI >> handleReloaded [
 	diagramSimulator := session ifNotNil: [ :activeSession | activeSession diagramSimulator ].
 	self loadSimulation.
 	self rebuildConfigurationForReload.
-	controlsPresenter updateRunningState: (session isNotNil and: [ session isRunning ]).
+	self updateWindowTitle.
+	controlsPresenter
+		updateRunningState: (session isNotNil and: [ session isRunning ]);
+		updateStaleState: (session isNotNil and: [ session isStale ]).
 	self updateSimulationVisuals.
 	self isOpen ifTrue: [ self activate ]
 ]
@@ -276,6 +284,13 @@ OPSimulationGUI >> handleSimulatorStepped: anEvent [
 	self animateStepEvent: anEvent onCompleted: [
 			self updateSimulationVisuals.
 			self afterStepVisualsUpdated ]
+]
+
+{ #category : 'private - updating' }
+OPSimulationGUI >> handleStaleStateChanged: aBoolean [
+
+	controlsPresenter updateStaleState: aBoolean.
+	self updateWindowExtent
 ]
 
 { #category : 'private - updating' }
@@ -318,7 +333,8 @@ OPSimulationGUI >> initializePresenters [
 		showsAnimationControl: self showsAnimationControl;
 		delayOptions: self delayOptions;
 		onDelayChanged: [ :milliseconds | session ifNotNil: [ :activeSession | activeSession delay: milliseconds ] ];
-		onAnimationToggled: [ :isEnabled | animator ifNotNil: [ :activeAnimator | activeAnimator isEnabled: isEnabled ] ].
+		onAnimationToggled: [ :isEnabled | animator ifNotNil: [ :activeAnimator | activeAnimator isEnabled: isEnabled ] ];
+		onReload: [ self reloadController ].
 	self refreshLayout
 ]
 
@@ -332,7 +348,7 @@ OPSimulationGUI >> initializeWindow: aWindow [
 		initialExtent: self preferredExtent;
 		whenClosedDo: [ OPDiagramTheme announcer unsubscribe: self ].
 	diagramController ifNil: [ ^ self ].
-	aWindow title: 'Simulation of ' , (self diagramModel name ifNil: [ '' ])
+	aWindow title: self simulationWindowTitle
 ]
 
 { #category : 'initialization' }
@@ -462,11 +478,14 @@ OPSimulationGUI >> newResetButtonLabeled: aLabel help: aHelp [
 { #category : 'button factories' }
 OPSimulationGUI >> newSaveStateButton [
 
-	^ self
-		  newButtonLabeled: 'Save state'
-		  iconName: #smallSave
-		  help: 'Save current simulation state into model'
-		  action: [ self session ifNotNil: [ :activeSession | activeSession saveState ] ]
+	| button |
+	button := self
+		          newButtonLabeled: 'Save state'
+		          iconName: #smallSave
+		          help: 'Save current simulation state into model'
+		          action: [ self session ifNotNil: [ :activeSession | activeSession saveState ] ].
+	controlsPresenter registerSaveStateButton: button.
+	^ button
 ]
 
 { #category : 'button factories' }
@@ -590,6 +609,12 @@ OPSimulationGUI >> showsDelayControl [
 	^ true
 ]
 
+{ #category : 'private - updating' }
+OPSimulationGUI >> simulationWindowTitle [
+
+	^ 'Simulation of ' , (self diagramModel name ifNil: [ '' ])
+]
+
 { #category : 'private - hooks' }
 OPSimulationGUI >> simulatorClass [
 	"diagram simulator class"
@@ -628,6 +653,13 @@ OPSimulationGUI >> updateSimulationVisuals [
 OPSimulationGUI >> updateWindowExtent [
 
 	self withWindowDo: [ :activeWindow | activeWindow isOpen ifTrue: [ activeWindow resize: self preferredExtent ] ]
+]
+
+{ #category : 'private - updating' }
+OPSimulationGUI >> updateWindowTitle [
+
+	diagramController ifNil: [ ^ self ].
+	self withWindowDo: [ :activeWindow | activeWindow title: self simulationWindowTitle ]
 ]
 
 { #category : 'accessing' }

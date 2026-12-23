@@ -156,18 +156,21 @@ OPSimulationControlsGUITest >> testPlayPauseToggleAndStepButtonDisableWhileRunni
 { #category : 'tests' }
 OPSimulationControlsGUITest >> testRefreshIconsUpdatesTrackedButtonsAndPlayPauseWithoutClobberingCustomIcons [
 
-	| app iconsByName playPauseButton stepButton customButton playForm1 playForm2 pauseForm1 pauseForm2 stepForm1 stepForm2 customForm |
+	| app iconsByName playPauseButton stepButton customButton playForm1 playForm2 pauseForm1 pauseForm2 stepForm1 stepForm2 reloadForm1 reloadForm2 customForm |
 	playForm1 := Form extent: 16 @ 16 depth: 32.
 	playForm2 := Form extent: 16 @ 16 depth: 32.
 	pauseForm1 := Form extent: 16 @ 16 depth: 32.
 	pauseForm2 := Form extent: 16 @ 16 depth: 32.
 	stepForm1 := Form extent: 16 @ 16 depth: 32.
 	stepForm2 := Form extent: 16 @ 16 depth: 32.
+	reloadForm1 := Form extent: 16 @ 16 depth: 32.
+	reloadForm2 := Form extent: 16 @ 16 depth: 32.
 	customForm := Form extent: 16 @ 16 depth: 32.
 	iconsByName := Dictionary newFrom: {
 			               (#smallPrintIt -> playForm1).
 			               (#testYellow -> pauseForm1).
 			               (#forward -> stepForm1).
+			               (#smallUpdate -> reloadForm1).
 			               (#glamorousThrough -> customForm) }.
 	app := SpApplication new.
 	(app stub iconNamed: Any) will: [ :iconName | iconsByName at: iconName ].
@@ -205,11 +208,13 @@ OPSimulationControlsGUITest >> testRefreshIconsUpdatesTrackedButtonsAndPlayPause
 	iconsByName
 		at: #smallPrintIt put: playForm2;
 		at: #testYellow put: pauseForm2;
-		at: #forward put: stepForm2.
+		at: #forward put: stepForm2;
+		at: #smallUpdate put: reloadForm2.
 
 	controlsGui refreshIcons.
 	self assert: playPauseButton icon identicalTo: playForm2.
 	self assert: stepButton icon identicalTo: stepForm2.
+	self assert: controlsGui reloadButton icon identicalTo: reloadForm2.
 	self assert: customButton icon identicalTo: customForm.
 
 	controlsGui updateRunningState: true.

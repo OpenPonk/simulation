@@ -17,7 +17,12 @@ Class {
 		'animateCheckBox',
 		'onAnimationToggledBlock',
 		'buttonIconEntries',
-		'isRunning'
+		'isRunning',
+		'isStale',
+		'staleLabel',
+		'reloadButton',
+		'onReloadBlock',
+		'saveStateButton'
 	],
 	#category : 'OpenPonk-Simulation-Simulation',
 	#package : 'OpenPonk-Simulation',
@@ -48,6 +53,7 @@ OPSimulationControlsGUI >> clearTrackedButtons [
 
 	playPauseButton := nil.
 	playPauseConfiguration := nil.
+	saveStateButton := nil.
 	isRunning := false.
 	buttonIconEntries removeAll.
 	stepButtons removeAll
@@ -87,8 +93,10 @@ OPSimulationControlsGUI >> initializePresenters [
 	stepButtons := OrderedCollection new.
 	buttonIconEntries := IdentityDictionary new.
 	isRunning := false.
+	isStale := false.
 	showsDelayControl := true.
 	showsAnimationControl := true.
+	self initializeStalePresenters.
 	delayLabel := self newLabel
 		              label: 'Step delay:';
 		              yourself.
@@ -108,6 +116,20 @@ OPSimulationControlsGUI >> initializePresenters [
 		refreshLayout
 ]
 
+{ #category : 'initialization' }
+OPSimulationControlsGUI >> initializeStalePresenters [
+
+	staleLabel := self newLabel
+		              label: 'Model changed — reload to continue';
+		              yourself.
+	reloadButton := self newButton
+		                label: 'Reload';
+		                iconName: #smallUpdate;
+		                help: 'Reload simulation from current model';
+		                action: [ onReloadBlock ifNotNil: [ :callback | callback value ] ];
+		                yourself
+]
+
 { #category : 'accessing' }
 OPSimulationControlsGUI >> isAnimationEnabled [
 
@@ -118,6 +140,12 @@ OPSimulationControlsGUI >> isAnimationEnabled [
 OPSimulationControlsGUI >> isAnimationEnabled: aBoolean [
 
 	animateCheckBox state: aBoolean
+]
+
+{ #category : 'accessing' }
+OPSimulationControlsGUI >> isStale [
+
+	^ isStale
 ]
 
 { #category : 'accessing' }
@@ -133,10 +161,18 @@ OPSimulationControlsGUI >> onDelayChanged: aBlock [
 ]
 
 { #category : 'accessing' }
+OPSimulationControlsGUI >> onReload: aBlock [
+
+	onReloadBlock := aBlock
+]
+
+{ #category : 'accessing' }
 OPSimulationControlsGUI >> preferredHeight [
 
 	| rowCount |
-	rowCount := (buttons size max: 1) + (self showsDelayControl
+	rowCount := (buttons size max: 1) + (isStale
+		             ifTrue: [ 2 ]
+		             ifFalse: [ 0 ]) + (self showsDelayControl
 		             ifTrue: [ 1 ]
 		             ifFalse: [ 0 ]) + (self showsAnimationControl
 		             ifTrue: [ 1 ]
@@ -154,6 +190,7 @@ OPSimulationControlsGUI >> preferredWidth [
 OPSimulationControlsGUI >> refreshIcons [
 
 	self updatePlayPauseButtonForRunning: isRunning.
+	reloadButton iconName: #smallUpdate.
 	buttonIconEntries keys copy do: [ :eachButton |
 			eachButton == playPauseButton ifFalse: [
 					| iconEntry |
@@ -171,6 +208,10 @@ OPSimulationControlsGUI >> refreshLayout [
 		             spacing: 4;
 		             borderWidth: 6;
 		             yourself.
+	isStale ifTrue: [
+			boxLayout
+				add: staleLabel height: self class buttonHeight;
+				add: reloadButton height: self class buttonHeight ].
 	buttons do: [ :eachButton | boxLayout add: eachButton height: self class buttonHeight ].
 	self showsDelayControl ifTrue: [
 			boxLayout
@@ -196,13 +237,29 @@ OPSimulationControlsGUI >> registerPlayPauseButton: aButton configuration: aDict
 
 	playPauseButton := aButton.
 	playPauseConfiguration := aDictionary.
-	self updatePlayPauseButtonForRunning: false
+	self
+		updatePlayPauseButtonForRunning: isRunning;
+		updateButtonEnablement
+]
+
+{ #category : 'updating' }
+OPSimulationControlsGUI >> registerSaveStateButton: aButton [
+
+	saveStateButton := aButton.
+	self updateButtonEnablement
 ]
 
 { #category : 'updating' }
 OPSimulationControlsGUI >> registerStepButton: aButton [
 
-	stepButtons add: aButton
+	stepButtons add: aButton.
+	self updateButtonEnablement
+]
+
+{ #category : 'accessing' }
+OPSimulationControlsGUI >> reloadButton [
+
+	^ reloadButton
 ]
 
 { #category : 'accessing' }
@@ -245,6 +302,20 @@ OPSimulationControlsGUI >> showsDelayControl: aBoolean [
 	self refreshLayout
 ]
 
+{ #category : 'accessing' }
+OPSimulationControlsGUI >> staleLabel [
+
+	^ staleLabel
+]
+
+{ #category : 'updating' }
+OPSimulationControlsGUI >> updateButtonEnablement [
+
+	playPauseButton ifNotNil: [ :button | button enabled: isStale not ].
+	stepButtons do: [ :eachButton | eachButton enabled: (isStale not and: [ isRunning not ]) ].
+	saveStateButton ifNotNil: [ :button | button enabled: isStale not ]
+]
+
 { #category : 'updating' }
 OPSimulationControlsGUI >> updatePlayPauseButtonForRunning: aBoolean [
 
@@ -266,6 +337,17 @@ OPSimulationControlsGUI >> updatePlayPauseButtonForRunning: aBoolean [
 OPSimulationControlsGUI >> updateRunningState: aBoolean [
 
 	isRunning := aBoolean.
-	self updatePlayPauseButtonForRunning: aBoolean.
-	stepButtons do: [ :eachButton | eachButton enabled: aBoolean not ]
+	self
+		updatePlayPauseButtonForRunning: aBoolean;
+		updateButtonEnablement
+]
+
+{ #category : 'updating' }
+OPSimulationControlsGUI >> updateStaleState: aBoolean [
+
+	isStale = aBoolean ifTrue: [ ^ self ].
+	isStale := aBoolean.
+	self
+		updateButtonEnablement;
+		refreshLayout
 ]

@@ -393,6 +393,27 @@ OPSimulationGUITest >> testPlayPauseToggleAndStepDisableOnRunningStateChange [
 ]
 
 { #category : 'tests' }
+OPSimulationGUITest >> testReloadAndStaleAbortActiveAnimationWithoutRunningStaleCompletion [
+
+	| completionCalled |
+	simulationGui := OPTestSimulationGUI diagramController: diagramController.
+	simulationGui animator liveAnimationChecker: [ :canvas | canvas isNotNil ].
+
+	completionCalled := false.
+	simulationGui animator instVarNamed: #pendingCompletionBlock put: [ completionCalled := true ].
+	simulationGui session reload.
+	self deny: completionCalled description: 'Reload must cancel active animation without executing stale completion block'.
+
+	simulationGui diagramSimulator addAction: [ :item | item step ].
+	simulationGui session step.
+	completionCalled := false.
+	simulationGui animator instVarNamed: #pendingCompletionBlock put: [ completionCalled := true ].
+	firstElement name: 'Triggers Stale'.
+	self assert: simulationGui session isStale description: 'Edit after step must mark session stale'.
+	self deny: completionCalled description: 'Becoming stale must cancel active animation without executing stale completion block'
+]
+
+{ #category : 'tests' }
 OPSimulationGUITest >> testReloadControllerReactsToMultipleModelChildrenChangedEvents [
 
 	| thirdElement initialSimulator simulatorAfterAdd simulatorAfterRemove |
@@ -494,6 +515,71 @@ OPSimulationGUITest >> testSimulationStateAndAnimationLayersComposeAboveValidati
 	validationHighlighter clearAll.
 	self assert: entityShape borderColor equals: Color black.
 	self assert: entityShape border width equals: 1
+]
+
+{ #category : 'tests' }
+OPSimulationGUITest >> testStaleBannerDisablesPlaybackAndSaveStateAndRecoversOnReloadOrReset [
+
+	| buttonsByLabel playButton stepButton saveStateButton resetButton compactHeight staleHeight stepBefore |
+	simulationGui := OPTestSimulationGUI new
+		                 supportsSavingStateFlag: true;
+		                 diagramController: diagramController;
+		                 open;
+		                 yourself.
+	self deny: simulationGui controlsPresenter isStale description: 'Controls presenter must start non-stale'.
+	compactHeight := simulationGui preferredExtent y.
+
+	"Renaming root model while unstepped auto-reloads and updates window title"
+	rootModel name: 'Renamed Model'.
+	self assert: simulationGui window title equals: 'Simulation of Renamed Model'.
+	self
+		deny: simulationGui controlsPresenter isStale
+		description: 'Unstepped root rename must auto-reload without showing stale banner'.
+
+	buttonsByLabel := (simulationGui buttons collect: [ :eachButton | eachButton label -> eachButton ]) asDictionary.
+	playButton := buttonsByLabel at: 'Play'.
+	stepButton := buttonsByLabel at: 'Step'.
+	saveStateButton := buttonsByLabel at: 'Save state'.
+	resetButton := buttonsByLabel at: 'Reset'.
+
+	"Step once, then edit model -> stale banner appears and disables Play, Step, and Save state"
+	simulationGui diagramSimulator addAction: [ :item | item step ].
+	stepButton performAction.
+	stepBefore := (simulationGui diagramSimulator simulatorOf: firstElement) stepCount.
+	firstElement name: 'Edited After Step'.
+
+	self assert: simulationGui session isStale description: 'Stepped edit must mark session stale'.
+	self assert: simulationGui controlsPresenter isStale description: 'Controls presenter must reflect stale state'.
+	self assert: simulationGui controlsPresenter staleLabel label equals: 'Model changed — reload to continue'.
+	self assert: simulationGui controlsPresenter reloadButton label equals: 'Reload'.
+	staleHeight := simulationGui preferredExtent y.
+	self assert: staleHeight > compactHeight description: 'Showing stale banner must grow preferred window height'.
+	self deny: playButton isEnabled description: 'Play button must be disabled while stale'.
+	self deny: stepButton isEnabled description: 'Step button must be disabled while stale'.
+	self deny: saveStateButton isEnabled description: 'Save state button must be disabled while stale'.
+	self assert: resetButton isEnabled description: 'Reset button must remain enabled while stale'.
+
+	"Element play-click stepping is ignored while stale"
+	simulationGui stepSimulatorOfController: elementController.
+	self assert: (simulationGui diagramSimulator simulatorOf: firstElement) stepCount equals: stepBefore.
+
+	"Reload button recovers from stale state"
+	simulationGui controlsPresenter reloadButton performAction.
+	self deny: simulationGui session isStale description: 'Clicking Reload must clear stale session state'.
+	self deny: simulationGui controlsPresenter isStale description: 'Clicking Reload must hide stale banner'.
+	self assert: playButton isEnabled description: 'Play button must re-enable after reload'.
+	self assert: stepButton isEnabled description: 'Step button must re-enable after reload'.
+	self assert: saveStateButton isEnabled description: 'Save state button must re-enable after reload'.
+	self assert: simulationGui preferredExtent y equals: compactHeight.
+
+	"Reset button also recovers from stale state"
+	simulationGui diagramSimulator addAction: [ :item | item step ].
+	stepButton performAction.
+	firstElement name: 'Edited Again'.
+	self assert: simulationGui controlsPresenter isStale description: 'Second stepped edit must show stale banner again'.
+	resetButton performAction.
+	self deny: simulationGui session isStale description: 'Clicking Reset while stale must reload and clear stale state'.
+	self deny: simulationGui controlsPresenter isStale description: 'Clicking Reset while stale must hide stale banner'
 ]
 
 { #category : 'tests' }
@@ -607,6 +693,19 @@ OPSimulationGUITest >> testUnopenedGuiSessionCloseCleansUpAndResetRefreshesOpenC
 	refreshCountBefore := configBefore refreshCount.
 	simulationGui session reset.
 	self assert: configBefore refreshCount equals: refreshCountBefore + 1
+]
+
+{ #category : 'tests' }
+OPSimulationGUITest >> testUpdateWindowTitleHandlesUnattachedGuiAndNilModelName [
+
+	| unattachedGui |
+	unattachedGui := OPTestSimulationGUI new.
+	unattachedGui updateWindowTitle.
+	self assert: unattachedGui diagramController identicalTo: nil.
+
+	simulationGui := OPTestSimulationGUI diagramController: diagramController.
+	rootModel name: nil.
+	self assert: simulationGui window title equals: 'Simulation of '
 ]
 
 { #category : 'tests' }
