@@ -141,6 +141,53 @@ OPSimulationPlaybackRunnerTest >> testStartWithMaxStepsStopsAtLimitAndDefaultWai
 ]
 
 { #category : 'tests' }
+OPSimulationPlaybackRunnerTest >> testStepDispatcherWaitsForAsyncCompletionAndUnblocksOnStop [
+
+	| deferredQueue queuedSemaphore enteredDelayWait remainingSteps stoppedCount |
+	deferredQueue := OrderedCollection new.
+	queuedSemaphore := Semaphore new.
+	enteredDelayWait := false.
+	remainingSteps := 1.
+	stoppedCount := 0.
+
+	runner
+		delay: 5000;
+		stepDispatcher: [ :aBlock |
+				deferredQueue addLast: aBlock.
+				queuedSemaphore signal ];
+		stepCycleWaiter: [ :elapsedMs :delayMs :waitSemaphore |
+				enteredDelayWait := true.
+				waitSemaphore waitTimeoutMilliseconds: 5000 ];
+		canContinue: [ remainingSteps > 0 ];
+		onStep: [ remainingSteps := remainingSteps - 1 ];
+		onStopped: [ :delayMs :maxSteps | stoppedCount := stoppedCount + 1 ].
+
+	[
+		runner start.
+		self deny: (queuedSemaphore waitTimeoutSeconds: 2) description: 'Runner must queue the step on stepDispatcher'.
+		self assert: deferredQueue size equals: 1.
+		self deny: enteredDelayWait description: 'Runner must wait for dispatched step completion before entering delay wait'.
+
+		deferredQueue removeFirst value.
+		self assert: remainingSteps equals: 0.
+		self deny: (queuedSemaphore waitTimeoutSeconds: 2) description: 'Runner must dispatch onStopped immediately after final step'.
+		deferredQueue removeFirst value.
+
+		self deny: enteredDelayWait description: 'Completing on final step must skip stepCycleWaiter completely'.
+		self deny: runner isRunning description: 'Runner must be stopped after final step completes'.
+		self assert: stoppedCount equals: 1.
+
+		"Stopping while a dispatched step is still queued must unblock wait and ignore stale queued block"
+		remainingSteps := 2.
+		runner start.
+		self deny: (queuedSemaphore waitTimeoutSeconds: 2) description: 'Second run must queue its first step'.
+		runner stop.
+		self deny: runner isRunning description: 'Stop must halt runner immediately while waiting on dispatched step'.
+		deferredQueue removeFirst value.
+		self assert: remainingSteps equals: 2 ] ensure: [ runner stop ]
+]
+
+{ #category : 'tests' }
 OPSimulationPlaybackRunnerTest >> testStopWakesWaitSemaphoreImmediatelyWithoutExecutingExtraSteps [
 
 	| stepCount waitingSemaphore stoppedEvents |

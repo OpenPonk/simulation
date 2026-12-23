@@ -15,7 +15,8 @@ Class {
 		'canContinueBlock',
 		'stepBlock',
 		'onStartedBlock',
-		'onStoppedBlock'
+		'onStoppedBlock',
+		'pendingStepSemaphores'
 	],
 	#category : 'OpenPonk-ModelSimulation-Simulators',
 	#package : 'OpenPonk-ModelSimulation',
@@ -26,6 +27,14 @@ Class {
 OPSimulationPlaybackRunner >> canContinue: aZeroArgBlock [
 
 	canContinueBlock := aZeroArgBlock
+]
+
+{ #category : 'private - actions' }
+OPSimulationPlaybackRunner >> cancelPendingStepWaits [
+
+	pendingStepSemaphores copy do: [ :eachSemaphore |
+			pendingStepSemaphores remove: eachSemaphore ifAbsent: [ ].
+			eachSemaphore signal ]
 ]
 
 { #category : 'accessing' }
@@ -41,6 +50,20 @@ OPSimulationPlaybackRunner >> delay: anIntegerMilliseconds [
 ]
 
 { #category : 'private - actions' }
+OPSimulationPlaybackRunner >> dispatchAndWait: aBlock using: aDispatcherBlock [
+
+	| completionSemaphore |
+	completionSemaphore := Semaphore new.
+	pendingStepSemaphores add: completionSemaphore.
+	[
+		aDispatcherBlock value: [
+				[ aBlock value ] ensure: [
+						pendingStepSemaphores remove: completionSemaphore ifAbsent: [ ].
+						completionSemaphore signal ] ].
+		completionSemaphore wait ] ensure: [ pendingStepSemaphores remove: completionSemaphore ifAbsent: [ ] ]
+]
+
+{ #category : 'private - actions' }
 OPSimulationPlaybackRunner >> executeViaStepRunner: aBlock [
 
 	^ stepRunner value: aBlock
@@ -53,7 +76,7 @@ OPSimulationPlaybackRunner >> finishRunGeneration: aGeneration delayBlock: aDela
 	shouldRun := false.
 	runProcess := nil.
 	waitSemaphore := nil.
-	self executeViaStepRunner: [ onStoppedBlock ifNotNil: [ :callback | callback value: aDelayBlock value value: aMaxStepsOrNil ] ]
+	onStoppedBlock ifNotNil: [ :callback | self executeViaStepRunner: [ callback value: aDelayBlock value value: aMaxStepsOrNil ] ]
 ]
 
 { #category : 'initialization' }
@@ -63,6 +86,7 @@ OPSimulationPlaybackRunner >> initialize [
 	shouldRun := false.
 	runGeneration := 0.
 	delayInMilliseconds := 1000.
+	pendingStepSemaphores := IdentitySet new.
 	stepRunner := [ :aBlock | aBlock value ].
 	stepCycleWaiter := [ :elapsedMs :delayMs :aWaitSemaphore | aWaitSemaphore waitTimeoutMilliseconds: delayMs ].
 	canContinueBlock := [ false ].
@@ -158,6 +182,12 @@ OPSimulationPlaybackRunner >> stepCycleWaiter: aThreeArgBlock [
 ]
 
 { #category : 'accessing' }
+OPSimulationPlaybackRunner >> stepDispatcher: aOneArgBlock [
+
+	self stepRunner: [ :aBlock | self dispatchAndWait: aBlock using: aOneArgBlock ]
+]
+
+{ #category : 'accessing' }
 OPSimulationPlaybackRunner >> stepRunner [
 
 	^ stepRunner
@@ -173,6 +203,7 @@ OPSimulationPlaybackRunner >> stepRunner: aOneArgBlock [
 OPSimulationPlaybackRunner >> stop [
 
 	| activeSemaphore stoppedDelay |
+	self cancelPendingStepWaits.
 	shouldRun ifFalse: [ ^ self ].
 	stoppedDelay := self delay.
 	shouldRun := false.

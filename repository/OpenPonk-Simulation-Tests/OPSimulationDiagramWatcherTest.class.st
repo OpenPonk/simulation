@@ -132,6 +132,24 @@ OPSimulationDiagramWatcherTest >> testNonUndoModelAnnouncementsTriggerAndRespect
 ]
 
 { #category : 'tests' }
+OPSimulationDiagramWatcherTest >> testNotifiesOnElementRenderedAndStopsAfterStop [
+
+	| renderedControllers firstController secondController |
+	renderedControllers := OrderedCollection new.
+	firstController := Object new.
+	secondController := Object new.
+	watcher onElementRendered: [ :controller | renderedControllers add: controller ].
+
+	watcher start.
+	diagramController announcer announce: (OPDiagramElementRendered controller: firstController).
+	self assert: renderedControllers equals: (OrderedCollection with: firstController).
+
+	watcher stop.
+	diagramController announcer announce: (OPDiagramElementRendered controller: secondController).
+	self assert: renderedControllers equals: (OrderedCollection with: firstController)
+]
+
+{ #category : 'tests' }
 OPSimulationDiagramWatcherTest >> testReplacingControllerAndNilControllerAreSafe [
 
 	| otherController closedCount |

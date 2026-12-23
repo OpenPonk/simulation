@@ -183,7 +183,10 @@ OPSimulationControlsGUI >> preferredHeight [
 { #category : 'accessing' }
 OPSimulationControlsGUI >> preferredWidth [
 
-	^ 210
+	| baseWidth |
+	baseWidth := 210.
+	isStale ifFalse: [ ^ baseWidth ].
+	^ baseWidth max: (StandardFonts defaultFont widthOfString: staleLabel label) + 36
 ]
 
 { #category : 'updating' }

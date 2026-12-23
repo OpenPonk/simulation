@@ -154,6 +154,22 @@ OPSimulationControlsGUITest >> testPlayPauseToggleAndStepButtonDisableWhileRunni
 ]
 
 { #category : 'tests' }
+OPSimulationControlsGUITest >> testPreferredWidthExpandsToFitStaleBannerLabelWithoutClipping [
+
+	| minimumRequiredWidth |
+	self assert: controlsGui preferredWidth equals: 210.
+
+	controlsGui updateStaleState: true.
+	minimumRequiredWidth := (StandardFonts defaultFont widthOfString: controlsGui staleLabel label) + 28.
+	self
+		assert: controlsGui preferredWidth >= minimumRequiredWidth
+		description: 'Stale controls preferredWidth must fit the full stale banner label plus margins without clipping'.
+
+	controlsGui updateStaleState: false.
+	self assert: controlsGui preferredWidth equals: 210
+]
+
+{ #category : 'tests' }
 OPSimulationControlsGUITest >> testRefreshIconsUpdatesTrackedButtonsAndPlayPauseWithoutClobberingCustomIcons [
 
 	| app iconsByName playPauseButton stepButton customButton playForm1 playForm2 pauseForm1 pauseForm2 stepForm1 stepForm2 reloadForm1 reloadForm2 customForm |

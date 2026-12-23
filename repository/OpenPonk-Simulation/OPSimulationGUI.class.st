@@ -186,6 +186,7 @@ OPSimulationGUI >> connectSessionCallbacks [
 		onReset: [ :event | self handleSimulatorReset: event ];
 		onStateSaved: [ self handleStateSaved ];
 		onStaleStateChanged: [ :isStale | self handleStaleStateChanged: isStale ];
+		onElementRendered: [ :controller | self handleElementRendered: controller ];
 		onRunningStateChanged: [ :isRunning | controlsPresenter updateRunningState: isRunning ]
 ]
 
@@ -236,6 +237,13 @@ OPSimulationGUI >> diagramSimulator [
 OPSimulationGUI >> extraButtonItems [
 
 	^ #(  )
+]
+
+{ #category : 'private - hooks' }
+OPSimulationGUI >> handleElementRendered: aController [
+	"Hook for subclasses updating transient per-element visuals when a hidden element renders."
+
+	
 ]
 
 { #category : 'private - updating' }

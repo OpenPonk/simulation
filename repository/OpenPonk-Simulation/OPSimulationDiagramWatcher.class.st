@@ -9,7 +9,8 @@ Class {
 		'onModelChangedBlock',
 		'onEditorClosedBlock',
 		'suppressingModelChanges',
-		'isWatching'
+		'isWatching',
+		'onElementRenderedBlock'
 	],
 	#category : 'OpenPonk-Simulation-Simulation',
 	#package : 'OpenPonk-Simulation',
@@ -49,6 +50,13 @@ OPSimulationDiagramWatcher >> handleEditorClosed: anAnnouncement [
 
 	isWatching ifFalse: [ ^ self ].
 	anAnnouncement editor == diagramController editor ifTrue: [ onEditorClosedBlock ifNotNil: [ :callback | callback value ] ]
+]
+
+{ #category : 'private' }
+OPSimulationDiagramWatcher >> handleElementRendered: anAnnouncement [
+
+	isWatching ifFalse: [ ^ self ].
+	onElementRenderedBlock ifNotNil: [ :callback | callback value: anAnnouncement controller ]
 ]
 
 { #category : 'private' }
@@ -93,6 +101,12 @@ OPSimulationDiagramWatcher >> onEditorClosed: aBlock [
 ]
 
 { #category : 'callbacks' }
+OPSimulationDiagramWatcher >> onElementRendered: aBlock [
+
+	onElementRenderedBlock := aBlock
+]
+
+{ #category : 'callbacks' }
 OPSimulationDiagramWatcher >> onModelChanged: aBlock [
 
 	onModelChangedBlock := aBlock
@@ -109,6 +123,7 @@ OPSimulationDiagramWatcher >> start [
 			activeModel
 				weakWhen: OPModelChanged send: #handleModelAnnouncement: to: self;
 				weakWhen: OPModelContentReplaced send: #handleModelAnnouncement: to: self ].
+	diagramController announcer weak when: OPDiagramElementRendered send: #handleElementRendered: to: self.
 	diagramController workbenchAnnouncer ifNotNil: [ :workbenchAnnouncer |
 		workbenchAnnouncer weak when: OPEditorClosed send: #handleEditorClosed: to: self ]
 ]
@@ -120,6 +135,7 @@ OPSimulationDiagramWatcher >> stop [
 	isWatching := false.
 	self undoManager ifNotNil: [ :activeUndoManager | activeUndoManager announcer unsubscribe: self ].
 	self diagramModel ifNotNil: [ :activeModel | activeModel announcer unsubscribe: self ].
+	diagramController announcer unsubscribe: self.
 	diagramController workbenchAnnouncer ifNotNil: [ :workbenchAnnouncer | workbenchAnnouncer unsubscribe: self ]
 ]
 

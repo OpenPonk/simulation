@@ -186,6 +186,7 @@ OPSimulationSession >> initialize [
 	isStale := false.
 	diagramWatcher := OPSimulationDiagramWatcher new
 		                  onModelChanged: [ self handleExternalModelChange ];
+		                  onElementRendered: [ :controller | self invokeCallback: #elementRendered with: controller ];
 		                  onEditorClosed: [ self close ];
 		                  yourself
 ]
@@ -263,6 +264,12 @@ OPSimulationSession >> onCancelVisuals: aBlock [
 OPSimulationSession >> onClosed: aBlock [
 
 	callbacks at: #closed put: aBlock
+]
+
+{ #category : 'callbacks' }
+OPSimulationSession >> onElementRendered: aBlock [
+
+	callbacks at: #elementRendered put: aBlock
 ]
 
 { #category : 'callbacks' }

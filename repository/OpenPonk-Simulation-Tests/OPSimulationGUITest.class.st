@@ -349,6 +349,24 @@ OPSimulationGUITest >> testDiagramControllerReturnsExistingOpenInstanceAndCreate
 ]
 
 { #category : 'tests' }
+OPSimulationGUITest >> testElementRenderedEventRoutesThroughSessionToGuiHook [
+
+	| renderedControllers |
+	simulationGui := OPTestSimulationGUI new.
+	simulationGui diagramController: diagramController.
+	renderedControllers := OrderedCollection new.
+	[
+		diagramController announcer announce: (OPDiagramElementRendered controller: elementController).
+		self
+			assert: simulationGui session isActive
+			description: 'Default handleElementRendered: hook must keep simulation session active without error'.
+
+		simulationGui session onElementRendered: [ :renderedController | renderedControllers add: renderedController ].
+		diagramController announcer announce: (OPDiagramElementRendered controller: elementController).
+		self assert: renderedControllers equals: (OrderedCollection with: elementController) ] ensure: [ simulationGui closed ]
+]
+
+{ #category : 'tests' }
 OPSimulationGUITest >> testInitializeWindowHandlesNamedUnnamedAndUnattachedStates [
 
 	| unattachedGui |
