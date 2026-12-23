@@ -202,7 +202,7 @@ OPSimulationGUITest >> testClearSimulationVisualsAndStateSavedHook [
 { #category : 'tests' }
 OPSimulationGUITest >> testCloseClosedWindowMorphAndActivateAreSafeBeforeOpenAndIdempotent [
 
-	| unopenedGui activeSession |
+	| unopenedGui activeWatcher |
 	unopenedGui := OPTestSimulationGUI new.
 	self deny: unopenedGui isOpen description: 'Unopened simulation GUI must not report open'.
 	self assert: unopenedGui windowMorph identicalTo: nil.
@@ -211,16 +211,16 @@ OPSimulationGUITest >> testCloseClosedWindowMorphAndActivateAreSafeBeforeOpenAnd
 	unopenedGui closed.
 
 	simulationGui := OPTestSimulationGUI diagramController: diagramController.
-	activeSession := simulationGui session.
+	activeWatcher := simulationGui session diagramWatcher.
 	self
 		assert:
-		(rootModel announcer subscriptions subscriptions anySatisfy: [ :eachSubscription | eachSubscription subscriber == activeSession ])
-		description: 'Open simulation GUI session must subscribe to model children change announcements'.
+		(rootModel announcer subscriptions subscriptions anySatisfy: [ :eachSubscription | eachSubscription subscriber == activeWatcher ])
+		description: 'Open simulation GUI session watcher must subscribe to model change announcements'.
 	simulationGui close.
 	self
 		deny:
-		(rootModel announcer subscriptions subscriptions anySatisfy: [ :eachSubscription | eachSubscription subscriber == activeSession ])
-		description: 'Closing simulation GUI must unsubscribe its session from model announcer'.
+		(rootModel announcer subscriptions subscriptions anySatisfy: [ :eachSubscription | eachSubscription subscriber == activeWatcher ])
+		description: 'Closing simulation GUI must unsubscribe its session watcher from model announcer'.
 	simulationGui closed.
 	self assert: simulationGui diagramController identicalTo: nil
 ]

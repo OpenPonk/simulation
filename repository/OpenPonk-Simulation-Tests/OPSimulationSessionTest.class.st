@@ -108,6 +108,8 @@ OPSimulationSessionTest >> testActionsResetSaveStepElementAndDispatchedRepeat [
 	session stepElementController: elementController.
 	self assert: (session diagramSimulator simulatorOf: firstElement) stepCount equals: 1.
 
+	stepCount := 0.
+	firstStepDone := Semaphore new.
 	session delay: 5000.
 	session diagramSimulator addAction: [ :item | item step ].
 	session togglePlayPause.
@@ -494,7 +496,7 @@ OPSimulationSessionTest >> testUndoTransactionCoalescesToSingleReloadAndIgnoresN
 { #category : 'tests' }
 OPSimulationSessionTest >> testWithoutModelChangeReactionSuppressesSelfInitiatedEditsAndAbortVisualsOnLifecycle [
 
-	| undoManager firstViewModel reloadedCount abortCount cancelCount |
+	| undoManager firstViewModel reloadedCount abortCount cancelCount watcher |
 	undoManager := diagramController undoManager.
 	firstViewModel := diagramController projectController viewModelRegistry viewModelFor: firstElement.
 	reloadedCount := 0.
@@ -507,6 +509,7 @@ OPSimulationSessionTest >> testWithoutModelChangeReactionSuppressesSelfInitiated
 		onAbortVisuals: [ abortCount := abortCount + 1 ];
 		onCancelVisuals: [ cancelCount := cancelCount + 1 ];
 		start.
+	watcher := session diagramWatcher.
 
 	session withoutModelChangeReactionDo: [
 			undoManager execute: (OPPropertyChangeCommand
@@ -531,13 +534,13 @@ OPSimulationSessionTest >> testWithoutModelChangeReactionSuppressesSelfInitiated
 	self assert: abortCount equals: 2.
 
 	self
-		assert: (undoManager announcer subscriptions subscriptions anySatisfy: [ :each | each subscriber == session ])
-		description: 'Active session must subscribe to undo manager announcer'.
+		assert: (undoManager announcer subscriptions subscriptions anySatisfy: [ :each | each subscriber == watcher ])
+		description: 'Active session watcher must subscribe to undo manager announcer'.
 	session close.
 	self assert: abortCount equals: 3.
 	self
-		deny: (undoManager announcer subscriptions subscriptions anySatisfy: [ :each | each subscriber == session ])
-		description: 'Closing session must unsubscribe from undo manager announcer'
+		deny: (undoManager announcer subscriptions subscriptions anySatisfy: [ :each | each subscriber == watcher ])
+		description: 'Closing session must unsubscribe its watcher from undo manager announcer'
 ]
 
 { #category : 'private' }

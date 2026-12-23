@@ -16,7 +16,7 @@ Class {
 		'stepCompletionWaiter',
 		'hasStepped',
 		'isStale',
-		'suppressingModelChanges'
+		'diagramWatcher'
 	],
 	#category : 'OpenPonk-Simulation-Simulation',
 	#package : 'OpenPonk-Simulation',
@@ -97,7 +97,8 @@ OPSimulationSession >> diagramController [
 { #category : 'accessing' }
 OPSimulationSession >> diagramController: aDiagramController [
 
-	diagramController := aDiagramController
+	diagramController := aDiagramController.
+	diagramWatcher diagramController: aDiagramController
 ]
 
 { #category : 'accessing' }
@@ -110,6 +111,12 @@ OPSimulationSession >> diagramModel [
 OPSimulationSession >> diagramSimulator [
 
 	^ diagramSimulator
+]
+
+{ #category : 'accessing' }
+OPSimulationSession >> diagramWatcher [
+
+	^ diagramWatcher
 ]
 
 { #category : 'private' }
@@ -141,13 +148,6 @@ OPSimulationSession >> finishSaveState [
 ]
 
 { #category : 'private' }
-OPSimulationSession >> handleEditorClosed: anAnnouncement [
-
-	diagramController ifNil: [ ^ self ].
-	anAnnouncement editor == diagramController editor ifTrue: [ self close ]
-]
-
-{ #category : 'private' }
 OPSimulationSession >> handleExternalModelChange [
 
 	hasStepped ifFalse: [ ^ self reload ].
@@ -157,22 +157,13 @@ OPSimulationSession >> handleExternalModelChange [
 { #category : 'private' }
 OPSimulationSession >> handleModelAnnouncement: anAnnouncement [
 
-	isActive ifFalse: [ ^ self ].
-	suppressingModelChanges ifTrue: [ ^ self ].
-	(self undoManager isNotNil and: [ self undoManager isBusy ]) ifTrue: [ ^ self ].
-	self handleExternalModelChange
+	diagramWatcher handleModelAnnouncement: anAnnouncement
 ]
 
 { #category : 'private' }
 OPSimulationSession >> handleUndoRedoChanged: anAnnouncement [
 
-	| command |
-	isActive ifFalse: [ ^ self ].
-	suppressingModelChanges ifTrue: [ ^ self ].
-	command := anAnnouncement command.
-	command ifNil: [ ^ self ].
-	(command affectsRootModel: self diagramModel) ifFalse: [ ^ self ].
-	self handleExternalModelChange
+	diagramWatcher handleUndoRedoChanged: anAnnouncement
 ]
 
 { #category : 'testing' }
@@ -193,7 +184,10 @@ OPSimulationSession >> initialize [
 	isActive := false.
 	hasStepped := false.
 	isStale := false.
-	suppressingModelChanges := false
+	diagramWatcher := OPSimulationDiagramWatcher new
+		                  onModelChanged: [ self handleExternalModelChange ];
+		                  onEditorClosed: [ self close ];
+		                  yourself
 ]
 
 { #category : 'private' }
@@ -430,14 +424,7 @@ OPSimulationSession >> stopSimulator [
 { #category : 'private' }
 OPSimulationSession >> subscribeToDiagram [
 
-	self undoManager ifNotNil: [ :activeUndoManager |
-		activeUndoManager announcer weak when: OPUndoRedoChanged send: #handleUndoRedoChanged: to: self ].
-	self diagramModel ifNotNil: [ :diagramModel |
-			diagramModel
-				weakWhen: OPModelChanged send: #handleModelAnnouncement: to: self;
-				weakWhen: OPModelContentReplaced send: #handleModelAnnouncement: to: self ].
-	diagramController workbenchAnnouncer ifNotNil: [ :workbenchAnnouncer |
-		workbenchAnnouncer weak when: OPEditorClosed send: #handleEditorClosed: to: self ]
+	diagramWatcher start
 ]
 
 { #category : 'private' }
@@ -492,16 +479,13 @@ OPSimulationSession >> uiDispatcher: aBlock [
 { #category : 'accessing' }
 OPSimulationSession >> undoManager [
 
-	^ diagramController ifNotNil: [ :controller | controller projectController ifNotNil: [ controller undoManager ] ]
+	^ diagramWatcher undoManager
 ]
 
 { #category : 'private' }
 OPSimulationSession >> unsubscribeFromDiagram [
 
-	diagramController ifNil: [ ^ self ].
-	self undoManager ifNotNil: [ :activeUndoManager | activeUndoManager announcer unsubscribe: self ].
-	self diagramModel ifNotNil: [ :diagramModel | diagramModel announcer unsubscribe: self ].
-	diagramController workbenchAnnouncer ifNotNil: [ :workbenchAnnouncer | workbenchAnnouncer unsubscribe: self ]
+	diagramWatcher stop
 ]
 
 { #category : 'private' }
@@ -530,8 +514,5 @@ OPSimulationSession >> waitForStepCycleAfter: elapsedMs delay: delayMs waitSemap
 { #category : 'actions' }
 OPSimulationSession >> withoutModelChangeReactionDo: aBlock [
 
-	| wasSuppressing |
-	wasSuppressing := suppressingModelChanges.
-	suppressingModelChanges := true.
-	^ aBlock ensure: [ suppressingModelChanges := wasSuppressing ]
+	^ diagramWatcher withoutModelChangeReactionDo: aBlock
 ]

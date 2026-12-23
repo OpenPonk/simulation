@@ -14,15 +14,9 @@ Class {
 	#name : 'OPSimulator',
 	#superclass : 'Object',
 	#instVars : [
-		'shouldRun',
 		'announcer',
 		'actions',
-		'delayInMilliseconds',
-		'runProcess',
-		'waitSemaphore',
-		'runGeneration',
-		'stepRunner',
-		'stepCycleWaiter'
+		'playbackRunner'
 	],
 	#category : 'OpenPonk-ModelSimulation-Simulators',
 	#package : 'OpenPonk-ModelSimulation',
@@ -66,14 +60,14 @@ OPSimulator >> announceRunEvent: anEventClass delay: aDelay maxSteps: aMaxStepsO
 OPSimulator >> delay [
 	"pause between steps while repeating"
 
-	^ delayInMilliseconds
+	^ playbackRunner delay
 ]
 
 { #category : 'accessing' }
 OPSimulator >> delay: milliSeconds [
 	"pause between steps while repeating"
 
-	delayInMilliseconds := milliSeconds
+	playbackRunner delay: milliSeconds
 ]
 
 { #category : 'accessing' }
@@ -107,22 +101,6 @@ OPSimulator >> executeActionsOn: itemsToAct [
 			self announce: (OPSimulatorDidAction simulator: self action: action index: index) ]
 ]
 
-{ #category : 'private - actions' }
-OPSimulator >> executeViaStepRunner: aBlock [
-
-	^ self stepRunner value: aBlock
-]
-
-{ #category : 'private - actions' }
-OPSimulator >> finishRunGeneration: aGeneration delayBlock: aDelayBlock maxSteps: aMaxStepsOrNil [
-
-	runGeneration = aGeneration ifFalse: [ ^ self ].
-	shouldRun := false.
-	runProcess := nil.
-	waitSemaphore := nil.
-	self executeViaStepRunner: [ self announceRunEvent: OPSimulatorStoppedRun delay: aDelayBlock value maxSteps: aMaxStepsOrNil ]
-]
-
 { #category : 'stepping' }
 OPSimulator >> fromSelf [
 	"stepping settings
@@ -138,10 +116,14 @@ OPSimulator >> fromSelf [
 OPSimulator >> initialize [
 
 	super initialize.
-	shouldRun := false.
-	runGeneration := 0.
-	stepRunner := [ :aBlock | aBlock value ].
-	stepCycleWaiter := [ :elapsedMs :delayMs :aWaitSemaphore | aWaitSemaphore waitTimeoutMilliseconds: delayMs ].
+	playbackRunner := OPSimulationPlaybackRunner new
+		                  canContinue: [ self isSteppable ];
+		                  onStep: [ self step ];
+		                  onStarted: [ :activeDelay :maxStepsOrNil |
+			                  self announceRunEvent: OPSimulatorWillRun delay: activeDelay maxSteps: maxStepsOrNil ];
+		                  onStopped: [ :activeDelay :maxStepsOrNil |
+			                  self announceRunEvent: OPSimulatorStoppedRun delay: activeDelay maxSteps: maxStepsOrNil ];
+		                  yourself.
 	self
 		delay: 1000;
 		resetActions;
@@ -160,7 +142,7 @@ OPSimulator >> isFinished [
 OPSimulator >> isRunning [
 	"Answer whether repeating execution is currently active."
 
-	^ shouldRun
+	^ playbackRunner isRunning
 ]
 
 { #category : 'testing' }
@@ -216,42 +198,9 @@ OPSimulator >> resetActions [
 ]
 
 { #category : 'private - actions' }
-OPSimulator >> runLoopForGeneration: aGeneration delayBlock: aDelayBlock maxSteps: aMaxStepsOrNil waitSemaphore: aWaitSemaphore [
-
-	| stepsExecuted |
-	stepsExecuted := 0.
-	[ self shouldContinueRun: aGeneration maxSteps: aMaxStepsOrNil executed: stepsExecuted ] whileTrue: [
-			| stepStartMs elapsedMs |
-			stepStartMs := Time millisecondClockValue.
-			self executeViaStepRunner: [
-				(self shouldContinueRun: aGeneration maxSteps: aMaxStepsOrNil executed: stepsExecuted) ifTrue: [ self step ] ].
-			stepsExecuted := stepsExecuted + 1.
-			(self shouldContinueRun: aGeneration maxSteps: aMaxStepsOrNil executed: stepsExecuted) ifTrue: [
-					elapsedMs := Time millisecondsSince: stepStartMs.
-					self stepCycleWaiter value: elapsedMs value: aDelayBlock value value: aWaitSemaphore ] ]
-]
-
-{ #category : 'private - actions' }
 OPSimulator >> runRepeatingWithDelayBlock: aDelayBlock maxSteps: aMaxStepsOrNil [
 
-	| currentGeneration currentWaitSemaphore |
-	shouldRun ifTrue: [ ^ self ].
-	self isSteppable ifFalse: [ ^ self ].
-	(aMaxStepsOrNil isNotNil and: [ aMaxStepsOrNil <= 0 ]) ifTrue: [ ^ self ].
-	runGeneration := runGeneration + 1.
-	currentGeneration := runGeneration.
-	currentWaitSemaphore := Semaphore new.
-	waitSemaphore := currentWaitSemaphore.
-	shouldRun := true.
-	self announceRunEvent: OPSimulatorWillRun delay: aDelayBlock value maxSteps: aMaxStepsOrNil.
-	runProcess := [
-		              [
-			              self
-				              runLoopForGeneration: currentGeneration
-				              delayBlock: aDelayBlock
-				              maxSteps: aMaxStepsOrNil
-				              waitSemaphore: currentWaitSemaphore ] ensure: [
-			              self finishRunGeneration: currentGeneration delayBlock: aDelayBlock maxSteps: aMaxStepsOrNil ] ] fork
+	playbackRunner startWithDelayBlock: aDelayBlock maxSteps: aMaxStepsOrNil
 ]
 
 { #category : 'initialization' }
@@ -259,13 +208,6 @@ OPSimulator >> setDefaultStepping [
 	"sets default stepping settings"
 
 	self fromSelf
-]
-
-{ #category : 'private - actions' }
-OPSimulator >> shouldContinueRun: aGeneration maxSteps: aMaxStepsOrNil executed: aStepCount [
-
-	^ shouldRun and: [
-		  runGeneration = aGeneration and: [ self isSteppable and: [ aMaxStepsOrNil isNil or: [ aStepCount < aMaxStepsOrNil ] ] ] ]
 ]
 
 { #category : 'actions' }
@@ -283,43 +225,34 @@ OPSimulator >> step [
 { #category : 'accessing' }
 OPSimulator >> stepCycleWaiter [
 
-	^ stepCycleWaiter
+	^ playbackRunner stepCycleWaiter
 ]
 
 { #category : 'accessing' }
 OPSimulator >> stepCycleWaiter: aThreeArgBlock [
 
-	stepCycleWaiter := aThreeArgBlock
+	playbackRunner stepCycleWaiter: aThreeArgBlock
 ]
 
 { #category : 'accessing' }
 OPSimulator >> stepRunner [
 	"Answer the execution wrapper block used to run each repeated step and final stop notification."
 
-	^ stepRunner
+	^ playbackRunner stepRunner
 ]
 
 { #category : 'accessing' }
 OPSimulator >> stepRunner: aBlock [
 	"Set the execution wrapper block (e.g. UI-thread dispatcher) for repeated steps."
 
-	stepRunner := aBlock
+	playbackRunner stepRunner: aBlock
 ]
 
 { #category : 'actions' }
 OPSimulator >> stop [
 	"Stops repeating execution immediately, waking any active delay wait without interrupting a step."
 
-	| activeSemaphore stoppedDelay |
-	shouldRun ifFalse: [ ^ self ].
-	stoppedDelay := self delay.
-	shouldRun := false.
-	runGeneration := runGeneration + 1.
-	runProcess := nil.
-	activeSemaphore := waitSemaphore.
-	waitSemaphore := nil.
-	activeSemaphore ifNotNil: [ :semaphore | semaphore signal ].
-	self announce: (OPSimulatorStoppedRun simulator: self delay: stoppedDelay)
+	playbackRunner stop
 ]
 
 { #category : 'announcing' }

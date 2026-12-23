@@ -361,6 +361,22 @@ OPSimulatorTest >> testRepeatWithDelayUsesExplicitDelayWithoutMutatingSimulatorD
 ]
 
 { #category : 'tests' }
+OPSimulatorTest >> testStepRunnerAndStepCycleWaiterAccessors [
+
+	| customRunner customWaiter |
+	self assert: simulator stepRunner isNotNil description: 'Simulator must expose default stepRunner'.
+	self assert: simulator stepCycleWaiter isNotNil description: 'Simulator must expose default stepCycleWaiter'.
+
+	customRunner := [ :aBlock | aBlock value ].
+	customWaiter := [ :elapsedMs :delayMs :waitSemaphore |  ].
+	simulator
+		stepRunner: customRunner;
+		stepCycleWaiter: customWaiter.
+	self assert: simulator stepRunner identicalTo: customRunner.
+	self assert: simulator stepCycleWaiter identicalTo: customWaiter
+]
+
+{ #category : 'tests' }
 OPSimulatorTest >> testWhenSendTo [
 
 	| receivedEvents |
