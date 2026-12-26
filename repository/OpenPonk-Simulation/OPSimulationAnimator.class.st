@@ -162,7 +162,7 @@ OPSimulationAnimator >> cleanupOverlaysAndHighlights [
 	highlightedActorModels copy do: [ :eachActor | highlighter restoreFillOfModel: eachActor ].
 	highlightedEdgeModels removeAll.
 	highlightedActorModels removeAll.
-	self canvas signalUpdate
+	self canvas ifNotNil: [ :activeCanvas | activeCanvas signalUpdate ]
 ]
 
 { #category : 'animating' }
@@ -413,7 +413,7 @@ OPSimulationAnimator >> stopActiveAnimationAndSignal [
 	activeAnimation := nil.
 	animationToStop ifNotNil: [
 			animationToStop stop.
-			self canvas animations remove: animationToStop ifAbsent: [ ] ].
+			self canvas ifNotNil: [ :activeCanvas | activeCanvas animations remove: animationToStop ifAbsent: [ ] ] ].
 	self cleanupOverlaysAndHighlights.
 	semaphoreToSignal := completionSemaphore.
 	completionSemaphore := nil.

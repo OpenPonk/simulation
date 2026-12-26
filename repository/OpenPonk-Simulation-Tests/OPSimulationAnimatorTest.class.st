@@ -164,6 +164,35 @@ OPSimulationAnimatorTest >> testAnimatorUsesDiagramThemeColorsInLightAndDarkAndF
 ]
 
 { #category : 'tests' }
+OPSimulationAnimatorTest >> testCancelAndCompleteImmediatelyAreSafeWhenCanvasIsNil [
+
+	| detachedAnimator firstController secondController transfer completedCount |
+	detachedAnimator := OPSimulationAnimator new.
+	detachedAnimator cancel.
+	self assert: detachedAnimator activeAnimation identicalTo: nil.
+
+	firstController := diagramController showInDiagramModel: firstElement.
+	secondController := diagramController showInDiagramModel: secondElement.
+	diagramController showInDiagramModel: firstEdge.
+	firstController roassalShape translateTo: 0 @ 0.
+	secondController roassalShape translateTo: 100 @ 0.
+	transfer := OPSimulationTransfer source: firstElement edge: firstEdge target: secondElement.
+
+	completedCount := 0.
+	animator
+		animateTransfers: { transfer }
+		delay: 1000
+		isPlaying: true
+		onCompleted: [ completedCount := completedCount + 1 ].
+	self deny: animator activeAnimation identicalTo: nil.
+
+	animator diagramController: nil.
+	animator completeImmediately.
+	self assert: animator activeAnimation identicalTo: nil.
+	self assert: completedCount equals: 1
+]
+
+{ #category : 'tests' }
 OPSimulationAnimatorTest >> testCancelRemovesOverlaysRestoresHighlightsAndUnblocksWaiter [
 
 	| firstController secondController edgeController edgeShape originalColor originalWidth canvas shapesBefore waiterDone transfer |

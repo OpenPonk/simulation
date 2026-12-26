@@ -256,8 +256,7 @@ OPSimulationGUI >> handleReloaded [
 	controlsPresenter
 		updateRunningState: (session isNotNil and: [ session isRunning ]);
 		updateStaleState: (session isNotNil and: [ session isStale ]).
-	self updateSimulationVisuals.
-	self isOpen ifTrue: [ self activate ]
+	self updateSimulationVisuals
 ]
 
 { #category : 'private - updating' }
@@ -297,6 +296,7 @@ OPSimulationGUI >> handleSimulatorStepped: anEvent [
 { #category : 'private - updating' }
 OPSimulationGUI >> handleStaleStateChanged: aBoolean [
 
+	aBoolean ifTrue: [ self clearSimulationVisuals ].
 	controlsPresenter updateStaleState: aBoolean.
 	self updateWindowExtent
 ]
@@ -456,7 +456,7 @@ OPSimulationGUI >> newPlayPauseButtonLabeled: aPlayLabel pauseLabel: aPauseLabel
 		          newButtonLabeled: aPlayLabel
 		          iconName: #smallPrintIt
 		          help: aPlayHelp
-		          action: [ self session ifNotNil: [ :activeSession | activeSession togglePlayPause ] ].
+		          action: [ self togglePlayPause ].
 	controlsPresenter registerPlayPauseButton: button configuration: (Dictionary newFrom: {
 				 (#playLabel -> aPlayLabel).
 				 (#pauseLabel -> aPauseLabel).
@@ -571,7 +571,8 @@ OPSimulationGUI >> refreshLayout [
 OPSimulationGUI >> refreshTheme [
 
 	controlsPresenter refreshIcons.
-	(diagramController isNotNil and: [ diagramSimulator isNotNil ]) ifTrue: [ self updateSimulationVisuals ]
+	(diagramController isNotNil and: [ diagramSimulator isNotNil and: [ session isNil or: [ session isStale not ] ] ]) ifTrue: [
+		self updateSimulationVisuals ]
 ]
 
 { #category : 'actions' }
@@ -648,6 +649,12 @@ OPSimulationGUI >> toggleConfiguration [
 	self isConfigurationVisible
 		ifTrue: [ self hideConfiguration ]
 		ifFalse: [ self showConfiguration ]
+]
+
+{ #category : 'actions' }
+OPSimulationGUI >> togglePlayPause [
+
+	self session ifNotNil: [ :activeSession | activeSession togglePlayPause ]
 ]
 
 { #category : 'private - hooks' }

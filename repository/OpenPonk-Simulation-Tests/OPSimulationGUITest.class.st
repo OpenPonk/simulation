@@ -120,6 +120,57 @@ OPSimulationGUITest >> testAnimatorToggleResetAndClosedGuiStepSafety [
 ]
 
 { #category : 'tests' }
+OPSimulationGUITest >> testAutoReloadOnUnsteppedEditDoesNotActivateWindowWhileMenuAndStepDo [
+
+	| activateCount |
+	simulationGui := OPTestSimulationGUI diagramController: diagramController.
+	activateCount := 0.
+	simulationGui stub activate will: [ activateCount := activateCount + 1 ].
+
+	firstElement name: 'Edited Before Step'.
+	self deny: simulationGui session isStale description: 'Unstepped edit must auto-reload without marking stale'.
+	self assert: activateCount equals: 0.
+
+	OPTestSimulationGUI diagramController: diagramController.
+	self assert: activateCount equals: 1.
+
+	OPTestSimulationGUI stepSimulatorOfController: elementController.
+	self assert: activateCount equals: 2
+]
+
+{ #category : 'tests' }
+OPSimulationGUITest >> testBecomingStaleClearsVisualsAndThemeChangeWhileStaleDoesNotRepaint [
+
+	| entityModel entityController entityShape originalColor clearCountBefore updateCountAfterStale |
+	entityModel := OPTestEntityModel new.
+	entityModel instVarNamed: #uuid put: UUID new.
+	entityController := diagramController showInDiagramModel: entityModel.
+	entityShape := entityController roassalShape.
+	originalColor := entityShape color.
+
+	simulationGui := OPTestSimulationGUI diagramController: diagramController.
+	simulationGui diagramSimulator addAction: [ :item | item step ].
+	simulationGui session step.
+	simulationGui highlighter highlightFillOfController: entityController color: Color green.
+	self assert: entityShape color equals: Color green.
+
+	clearCountBefore := simulationGui visualClearCount.
+	firstElement name: 'Edited After Step'.
+
+	self assert: simulationGui session isStale description: 'Editing model after step must mark simulation stale'.
+	self assert: simulationGui visualClearCount equals: clearCountBefore + 1.
+	self assert: entityShape color equals: originalColor.
+
+	updateCountAfterStale := simulationGui visualUpdateCount.
+	simulationGui refreshTheme.
+	self assert: simulationGui visualUpdateCount equals: updateCountAfterStale.
+	self assert: entityShape color equals: originalColor.
+
+	simulationGui reloadController.
+	self assert: simulationGui visualUpdateCount equals: updateCountAfterStale + 1
+]
+
+{ #category : 'tests' }
 OPSimulationGUITest >> testButtonIconsResolveWithoutDeprecatedIconNameWarnings [
 
 	| app requestedIconNames deprecatedIconNames |
@@ -384,6 +435,19 @@ OPSimulationGUITest >> testInitializeWindowHandlesNamedUnnamedAndUnattachedState
 	self assert: unattachedGui isOpen description: 'Unattached simulation GUI must open without diagramController'.
 	unattachedGui close.
 	self deny: unattachedGui isOpen description: 'Unattached simulation GUI must close cleanly'
+]
+
+{ #category : 'tests' }
+OPSimulationGUITest >> testPlayPauseButtonRoutesThroughTogglePlayPauseHook [
+
+	| playPauseButton toggleCount |
+	simulationGui := OPTestSimulationGUI diagramController: diagramController.
+	playPauseButton := simulationGui buttons detect: [ :eachButton | eachButton label = 'Play' ].
+	toggleCount := 0.
+	simulationGui stub togglePlayPause will: [ toggleCount := toggleCount + 1 ].
+
+	playPauseButton performAction.
+	self assert: toggleCount equals: 1
 ]
 
 { #category : 'tests' }
